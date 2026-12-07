@@ -1,0 +1,40 @@
+name: Tests
+
+# Suite unitaire (pytest, tests/). Même déclenchement que la CI de GuestFlow :
+#   - pull_request vers master → à l'ouverture et à chaque push sur la branche de la PR ;
+#   - push sur master → garde-fou après merge ;
+#   - workflow_dispatch → relance manuelle (`gh workflow run Tests --ref <branche>`).
+# Aucun test n'ouvre de navigateur ni n'appelle Qonto, Google ou les sites : pas de secret.
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          # La version de l'environnement local `qontoenv`.
+          python-version: '3.9'
+
+      - name: Dépendances des tests
+        run: pip install -r requirements-test.txt
+
+      - name: Tests
+        run: python -m pytest -q tests
