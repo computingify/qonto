@@ -17,6 +17,7 @@ figure dans le PDF de la facture.
 import os
 import re
 import tempfile
+from urllib.parse import urlparse
 
 import browser as chrome
 import decision
@@ -89,16 +90,32 @@ class AmazonBrowser(chrome.SiteBrowser):
     def _on_login_page(self):
         return "/ap/" in self._page.url
 
+    SESSION_COOKIES = ("at-acbfr", "sess-at-acbfr")
+
+    def _session_cookies(self):
+        """Cookies de session amazon.fr, lus dans la session (sans requête réseau)."""
+        return {c.get("name"): c.get("value") for c in self.context.cookies("https://www.amazon.fr")
+                if c.get("name") in self.SESSION_COOKIES}
+
+    def _begin_wait(self):
+        self._cookies_before = self._session_cookies()
+
     def _connected(self):
-        """Cookie de session amazon.fr (lu dans la session, sans réseau), hors connexion et captcha."""
-        url = self._page.url
-        if "/ap/" in url or "/errors/validateCaptcha" in url:
+        """
+        Cookie de session apparu ou renouvelé depuis le début de l'attente (le profil
+        garde un ancien cookie même expiré côté Amazon), sur une page ordinaire
+        de www.amazon.fr : jamais sur une page de connexion ou de vérification.
+        """
+        url = urlparse(self._page.url)
+        if url.netloc != "www.amazon.fr" or url.path.startswith(("/ap/", "/ax/", "/errors/")):
             return False
-        names = {c.get("name") for c in self.context.cookies("https://www.amazon.fr")}
-        return bool(names & {"at-acbfr", "sess-at-acbfr"})
+        now = self._session_cookies()
+        return any(now.get(name) and now.get(name) != getattr(self, "_cookies_before", {}).get(name)
+                   for name in self.SESSION_COOKIES)
 
     def _after_login(self):
         self._page.goto(self.home_url, wait_until="domcontentloaded")
+        return True
 
     def invoice_links(self, order_id):
         links = self._page.evaluate("""async (order) => {

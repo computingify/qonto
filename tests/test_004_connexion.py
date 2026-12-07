@@ -34,9 +34,13 @@ class Page:
 
 class Context:
     def __init__(self, cookies=()):
-        self._cookies = [{"name": n} for n in cookies]
+        self._cookies = [{"name": n, "value": "ancien"} for n in cookies]
         self.handlers = []
         self.asked = []
+
+    def login(self, name="at-acbfr"):
+        """La connexion pose (ou renouvelle) le cookie de session."""
+        self._cookies = [c for c in self._cookies if c["name"] != name] + [{"name": name, "value": "nouveau"}]
 
     def cookies(self, url=None):
         self.asked.append(url)
@@ -89,12 +93,36 @@ class AmazonCase(unittest.TestCase):
         self.amazon(page, cookies=("sess-at-acbfr",))._wait_login()
         self.assertEqual(page.gotos, [])
 
-    def test_cf2_cookie_present_une_seule_navigation(self):
-        for cookie in ("at-acbfr", "sess-at-acbfr"):
-            page = Page("https://www.amazon.fr/", end_after(
-                N, lambda p: setattr(p, "url", "https://www.amazon.fr/gp/css/order-history")))
-            self.amazon(page, cookies=(cookie,))._wait_login()
-            self.assertEqual(page.gotos, [amazon.ORDERS_URL], cookie)
+    def test_cf2_cookie_pose_par_la_connexion_une_seule_navigation(self):
+        for cookie, before in (("at-acbfr", ()), ("sess-at-acbfr", ()), ("at-acbfr", ("at-acbfr",))):
+            context = Context(before)
+
+            def script(page, polls, cookie=cookie, context=context):
+                if polls == 5:                  # connexion faite : cookie posé ou renouvelé, accueil Amazon
+                    context.login(cookie)
+                if polls == N:
+                    page.url = "https://www.amazon.fr/gp/css/order-history"
+            page = Page("https://www.amazon.fr/", script)
+            make(amazon.AmazonBrowser, page, context)._wait_login()
+            self.assertEqual(page.gotos, [amazon.ORDERS_URL], (cookie, before))
+
+    def test_cf2_ancien_cookie_sur_page_de_securite_inconnue_zero_goto(self):
+        """Le profil garde un ancien cookie : il ne prouve rien pendant une vérification."""
+        for url in ("https://www.amazon.fr/ax/claim/validation", "https://www.amazon.fr/",
+                    "https://www.amazon.com/verification", "https://www.amazon.fr/errors/robot"):
+            page = Page(url, end_after(N, lambda p: setattr(p, "url", "https://www.amazon.fr/your-orders")))
+            self.amazon(page, cookies=("at-acbfr", "sess-at-acbfr"))._wait_login()
+            self.assertEqual(page.gotos, [], url)
+
+    def test_cf2_cookie_renouvele_mais_page_de_verification_zero_goto(self):
+        context = Context(("at-acbfr",))
+        context.login()
+        page = Page("https://www.amazon.fr/ax/claim/validation",
+                    end_after(N, lambda p: setattr(p, "url", "https://www.amazon.fr/your-orders")))
+        site = make(amazon.AmazonBrowser, page, context)
+        site._begin_wait = lambda: setattr(site, "_cookies_before", {"at-acbfr": "ancien"})
+        site._wait_login()
+        self.assertEqual(page.gotos, [])
 
     def test_cf2_cookie_absent_aucune_navigation(self):
         page = Page("https://www.amazon.fr/", end_after(
@@ -108,8 +136,12 @@ class AmazonCase(unittest.TestCase):
                 page.url = "https://www.amazon.fr/ap/signin"
             if polls == N:
                 page.url = "https://www.amazon.fr/gp/css/order-history"
+        context = Context()
         page = Page("https://www.amazon.fr/", script)
-        self.amazon(page, cookies=("at-acbfr",))._wait_login()
+        site = make(amazon.AmazonBrowser, page, context)
+        site._begin_wait = lambda: setattr(site, "_cookies_before", {})
+        context.login()                         # cookie présent mais session refusée par Amazon
+        site._wait_login()
         self.assertEqual(page.gotos, [amazon.ORDERS_URL])
 
     def test_cf4_message_une_fois_apres_60_s_et_attente_continue(self):
@@ -181,6 +213,34 @@ class BouyguesCase(unittest.TestCase):
         site.append(make(telecom.BouyguesBrowser, page))
         site[0]._wait_login()
         self.assertEqual(page.gotos, [telecom.BOUYGUES_HOME])
+
+    def test_cf2_mes_factures_puis_oauth_puis_tableau_de_bord_une_navigation(self):
+        """« Mes factures » avant le renvoi vers oauth ne consomme pas l'unique navigation."""
+        context = Context()
+
+        class Request:
+            post_data = '{"operationName":"GetInvoices"}'
+
+        class Response:
+            url = "https://api.bouyguestelecom.fr/graphql"
+            request = Request()
+
+        def script(page, polls):
+            if polls == 2:
+                page.url = "https://oauth2.bouyguestelecom.fr/connexion"
+            if polls == 6:
+                page.url = "https://oauth2.bouyguestelecom.fr/code-sms"
+            if polls == 10:
+                page.url = "https://www.bouyguestelecom.fr/mon-compte/dashboard"
+            if (page.gotos and polls == 12) or polls == N:   # la liste arrive par le vrai écouteur
+                Response.frame = type("Frame", (), {"page": page})()
+                context.handlers[0](Response())
+        page = Page(self.MES_FACTURES, script)
+        site = make(telecom.BouyguesBrowser, page, context)
+        site._watch()
+        site._wait_login()
+        self.assertEqual(page.gotos, [telecom.BOUYGUES_HOME])
+        self.assertTrue(site._logged_in())
 
     def test_cf2_deja_sur_mes_factures_pas_de_navigation_avant_30_s(self):
         site = []

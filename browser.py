@@ -114,8 +114,15 @@ class SiteBrowser:
         """Signe positif de connexion propre au site (cookie, adresse…). Par défaut : aucun."""
         return False
 
+    def _begin_wait(self):
+        """Appelé au début de l'attente (ex. : noter les cookies déjà présents). Par défaut : rien."""
+
     def _after_login(self):
-        """L'unique navigation vers la page des factures, après un signe positif. Par défaut : aucune."""
+        """
+        L'unique navigation vers la page des factures, après un signe positif.
+        Rend vrai si elle a navigué (la navigation est alors consommée). Par défaut : aucune.
+        """
+        return False
 
     def _on_hold_page(self):
         """Page où l'utilisateur est peut-être déjà connecté (hors pages de connexion connues)."""
@@ -130,6 +137,7 @@ class SiteBrowser:
         l'utilisateur (captcha, code SMS… passent par des adresses inconnues). On
         n'y navigue qu'une fois, après un signe positif (`_connected`).
         """
+        self._begin_wait()
         navigated = False
         warned = False
         idle = 0                            # tours consécutifs hors page de connexion
@@ -138,11 +146,10 @@ class SiteBrowser:
             if self._logged_in():
                 break
             if not navigated and self._connected():
-                navigated = True
                 try:
-                    self._after_login()
+                    navigated = bool(self._after_login())
                 except Exception:
-                    pass
+                    navigated = True        # une tentative seulement, même en échec
             try:
                 self._each_poll()
             except Exception:

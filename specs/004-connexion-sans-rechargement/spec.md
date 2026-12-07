@@ -40,9 +40,12 @@ affichée, connue ou non. Une page inconnue → on attend.
 
 | Site | Connecté si… | Puis |
 | --- | --- | --- |
-| Amazon | cookie `at-acbfr` ou `sess-at-acbfr` présent pour `amazon.fr` (lu dans la session, sans requête réseau), **et** l'onglet n'est pas sur `/ap/…` ni sur une page captcha | une navigation vers l'historique des commandes |
+| Amazon | cookie `at-acbfr` ou `sess-at-acbfr` **apparu ou renouvelé depuis le début de l'attente** (lu dans la session, sans requête réseau ; le profil garde un ancien cookie même quand Amazon redemande la connexion), **et** l'onglet est sur `www.amazon.fr` hors `/ap/`, `/ax/` et `/errors/` | une navigation vers l'historique des commandes |
 | Free | onglet sur `adsl.free.fr` avec `idt=` dans l'adresse (inchangé) | `invoice_links` ouvre `home.pl` (inchangé) |
 | Bouygues | onglet sur `www.bouyguestelecom.fr/mon-compte/…` (l'espace client n'est servi qu'une fois connecté) | une navigation vers « Mes factures » si on n'y est pas déjà |
+
+Bouygues : tant que l'onglet est déjà sur « Mes factures » (avant un éventuel
+renvoi vers oauth), la navigation n'est pas consommée.
 
 « Une seule fois » : si, après cette navigation, la liste n'est toujours pas
 là, on n'enchaîne pas les rechargements (D-F3).
@@ -93,6 +96,6 @@ Chrome, l'application reprendra d'elle-même. » L'attente continue, sans limite
   vers l'historique ; cookie absent → aucune. Bouygues sur `/mon-compte/dashboard`
   → une navigation vers « Mes factures ». Free connecté → aucune navigation pendant l'attente.
 - D-F3 : « Mes factures » sans liste → un seul rechargement après 30 s,
-  jamais un deuxième (le test existant
-  `test_bouygues_ecoute_toute_la_session_et_recharge_si_bloque` est adapté).
+  jamais un deuxième (`test_004_connexion.py` ; le test 002
+  `test_bouygues_ecoute_toute_la_session_et_recharge_si_bloque` reste valable tel quel).
 - D-F4 : message émis une fois après 60 s, l'attente continue.

@@ -183,8 +183,11 @@ class BouyguesBrowser(chrome.SiteBrowser):
         return self._path().startswith("/mon-compte/")
 
     def _after_login(self):
-        if not self._path().startswith("/mon-compte/mes-factures"):
-            self._page.goto(self.home_url, wait_until="domcontentloaded")
+        """Déjà sur « Mes factures » : rien à faire, la navigation reste disponible (renvoi vers oauth possible)."""
+        if self._path().startswith("/mon-compte/mes-factures"):
+            return False
+        self._page.goto(self.home_url, wait_until="domcontentloaded")
+        return True
 
     def _on_hold_page(self):
         return self._connected()
