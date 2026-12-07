@@ -191,16 +191,16 @@ def decision_item(transaction, found):
             cause = f"{what.capitalize()} partielle : {euros(found['total'])} sur {amount} {'remboursés' if refund else 'débités'}. Un autre article n'a pas encore de {what}."
         else:
             cause = f"Montant différent : {what} de {euros(found['total']) if found.get('total') is not None else 'montant illisible'} pour {amount} {'remboursés' if refund else 'débités'}. Le reste a peut-être été payé par chèque-cadeau."
-        choices = [decision.ATTACH, decision.LEAVE]
+        choices = [decision.ATTACH, decision.RETRY]
     elif kind == "none":
         cause = "Aucun avoir pour cette commande sur Amazon." if refund else "Aucune facture pour cette commande sur Amazon."
-        choices = [decision.LEAVE, decision.RETRY]
+        choices = [decision.RETRY]
     elif kind == "noref":
         cause = "Des factures existent pour cette commande, mais aucune ne porte la référence de paiement de cette transaction."
-        choices = [decision.LEAVE, decision.RETRY]
+        choices = [decision.RETRY]
     else:
         cause = f"Référence Qonto non reconnue : « {normalize(transaction.get('reference')) or 'vide'} » ({normalize(transaction.get('label'))}). Impossible de retrouver la commande."
-        choices = [decision.LEAVE, decision.RETRY]
+        choices = [decision.RETRY]
     return {
         "id": transaction["id"],
         "source": "Amazon",

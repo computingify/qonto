@@ -1,5 +1,6 @@
 import os
 import copy
+import mimetypes
 import requests
 import datetime
 from pathlib import Path
@@ -34,6 +35,9 @@ class Qonto:
         # Transactions laissées sans justificatif par l'utilisateur, par source
         # (déjà signalées avec leur lien) : {id: « Amazon » | « Free » | « Bouygues »}.
         self.leftIds = {}
+        # Fichiers déposés par l'utilisateur et joints à Qonto (spec 003) :
+        # {id de transaction: [chemins]}, pour le garde-fou si Qonto est en retard.
+        self.uploaded = {}
 
     def run(self):
         print(">>>>> Get all transaction from Qonto")
@@ -153,9 +157,26 @@ class Qonto:
                                 name = self.getFileName(label, id, date, attachmentNbr, extension, note)
 
                                 self.writeAttachmentFile(Qonto.tmpDir, name, attachmentFile)
-                                attachmentNbr =+ 1
+                                attachmentNbr += 1
                                 downloaded += 1
                                 print("\t\t", "==> Successful downloaded:", name)
+                        elif transaction.get("id") in self.uploaded:
+                            # Spec 003, F4 : Qonto ne renvoie pas encore le fichier joint
+                            # par l'utilisateur. On le copie tel quel dans le zip.
+                            attachmentNbr = 0
+                            for path in self.uploaded[transaction.get("id")]:
+                                extension = os.path.splitext(path)[1].lstrip(".").lower() or "pdf"
+                                name = self.getFileName(label, id, date, attachmentNbr, extension, note)
+                                if not os.path.exists(Qonto.tmpDir):
+                                    os.mkdir(Qonto.tmpDir)
+                                shutil.copyfile(path, os.path.join(Qonto.tmpDir, name))
+                                attachmentNbr += 1
+                                downloaded += 1
+                                print("\t\t", "==> Copied from the uploaded file (not yet on Qonto):", name)
+                            self.report.warning(
+                                "Justificatif joint, pas encore visible sur Qonto",
+                                f'{label} — {transaction["amount"]} {transaction["currency"]} le {date.split("T")[0]}',
+                            )
                         elif transaction.get("id") in self.leftIds:
                             # Déjà signalée par l'étape de sa source, avec son lien.
                             print(f"==> No Attachment ({self.leftIds[transaction.get('id')]}, laissée par l'utilisateur):", label, ref)
@@ -287,6 +308,8 @@ class Qonto:
         ]
         sources.run_steps(getattr(Qonto.society, "value", Qonto.society), sources.month_label(year, month), steps)
         for step in steps:
+            for transactionId, paths in step.uploaded.items():
+                self.uploaded[transactionId] = self.uploaded.get(transactionId, []) + paths
             for transactionId in step.left_ids:
                 self.leftIds[transactionId] = step.source
 
@@ -294,7 +317,7 @@ class Qonto:
         url = Qonto.baseUrl + 'transactions/' + transactionId + '/attachments/'
 
         with open(filePath, 'rb') as handle:
-            files = [('file', (fileName, handle, 'application/pdf'))]
+            files = [('file', (fileName, handle, mimetypes.guess_type(fileName)[0] or 'application/pdf'))]
             headers = dict(Qonto.genericHeaders, **{"X-Qonto-Idempotency-Key": str(uuid.uuid4())})
             response = requests.post(url, headers=headers, files=files, timeout=120)
 

@@ -157,7 +157,7 @@ class F3Etape(unittest.TestCase):
         self.assertEqual(ask.asked, [])
 
     def test_decision_regroupee_avec_date_montant_cause_et_liens(self):
-        ask = FakeAsk({"c": decision.ATTACH, "z": decision.LEAVE})
+        ask = FakeAsk({"c": decision.ATTACH, "z": None})
         transactions = [debit("c", 74.03, "1JTXNXF887QYEJWP"),
                         tx("z", 28.49, "406-3534079-4184350 AMZN Mktp FR AAAABBBBCCCC", date="2026-10-23")]
         step = self.step(transactions, ask)
@@ -166,10 +166,10 @@ class F3Etape(unittest.TestCase):
         self.assertEqual(items["c"]["amount"], "74,03 €")
         self.assertEqual(items["c"]["date"], "13/10/2026")
         self.assertIn("8,99 €", items["c"]["cause"])
-        self.assertEqual(items["c"]["choices"], [decision.ATTACH, decision.LEAVE])
+        self.assertEqual(items["c"]["choices"], [decision.ATTACH, decision.RETRY])
         self.assertIn("order-details?orderID=" + ORDER, items["c"]["orderUrl"])
         self.assertIn("contact.html?orderID=406-3534079-4184350", items["z"]["askUrl"])
-        self.assertEqual(items["z"]["choices"], [decision.LEAVE, decision.RETRY])
+        self.assertEqual(items["z"]["choices"], [decision.RETRY])
         self.assertEqual(self.attached, [("c", "f1.pdf")])
         self.assertEqual(step.left_ids, {"z"})
         self.assertTrue(any("partiel" in w for w in self.report.warnings))
@@ -177,7 +177,7 @@ class F3Etape(unittest.TestCase):
 
     def test_ecart_cheque_cadeau_demande_quand_meme(self):
         invoices = {"406-2555871-1764332": [("g.pdf", "3IQFCNC1C4IMRRNW", 28.71)]}
-        ask = FakeAsk({"fr": decision.LEAVE})
+        ask = FakeAsk({"fr": None})
         t = dict(AMAZON_FR, settled_at="2026-10-16T10:00:00.000Z")
         self.step([t], ask, invoices=invoices)
         self.assertEqual(len(ask.asked), 1)
@@ -244,8 +244,8 @@ class F3Etape(unittest.TestCase):
 
 
 class ProtocoleDecision(unittest.TestCase):
-    ITEMS = [{"id": "a", "choices": [decision.ATTACH, decision.LEAVE]},
-             {"id": "b", "choices": [decision.LEAVE, decision.RETRY]}]
+    ITEMS = [{"id": "a", "choices": [decision.ATTACH, decision.RETRY]},
+             {"id": "b", "choices": [decision.RETRY]}]
 
     def run_ask(self, answer_for):
         out = io.StringIO()
@@ -262,14 +262,18 @@ class ProtocoleDecision(unittest.TestCase):
         return decision.ask("adn-dev", "octobre 2026", self.ITEMS, stdin=In(), stdout=out)
 
     def test_ignore_les_lignes_vides_du_mode_auto_et_les_autres_ids(self):
-        result = self.run_ask(lambda id: ["\n", "\n", decision.answer_line("autre", {"a": decision.ATTACH}) + "\n",
-                                          decision.answer_line(id, {"a": decision.ATTACH, "b": decision.RETRY}) + "\n"])
-        self.assertEqual(result, {"a": decision.ATTACH, "b": decision.RETRY})
+        result = self.run_ask(lambda id: ["\n", "\n", decision.answer_line("autre", {"a": {"choice": decision.ATTACH}}) + "\n",
+                                          decision.answer_line(id, {"a": {"choice": decision.ATTACH},
+                                                                    "b": {"choice": decision.RETRY}}) + "\n"])
+        self.assertEqual(result, {"action": decision.CONTINUE,
+                                  "items": {"a": {"choice": decision.ATTACH, "files": []},
+                                            "b": {"choice": decision.RETRY, "files": []}}})
 
-    def test_choix_invalide_ou_fin_de_flux_vaut_laisser(self):
-        self.assertEqual(self.run_ask(lambda id: [decision.answer_line(id, {"a": decision.RETRY}) + "\n"]),
-                         {"a": decision.LEAVE, "b": decision.LEAVE})
-        self.assertEqual(self.run_ask(lambda id: []), {"a": decision.LEAVE, "b": decision.LEAVE})
+    def test_choix_invalide_ou_fin_de_flux_ne_joint_rien(self):
+        nothing = {"a": {"choice": None, "files": []}, "b": {"choice": None, "files": []}}
+        self.assertEqual(self.run_ask(lambda id: [decision.answer_line(id, {"b": {"choice": "leave"}}) + "\n"]),
+                         {"action": decision.CONTINUE, "items": nothing})
+        self.assertEqual(self.run_ask(lambda id: []), {"action": decision.CONTINUE, "items": nothing})
 
 
 class F6Mois(unittest.TestCase):
@@ -306,22 +310,22 @@ class F5Interface(unittest.TestCase):
 
     def test_ligne_de_decision_interceptee_et_jamais_auto_repondue(self):
         line = decision.DECISION_PREFIX + json.dumps({"id": "d1", "society": "adn-dev", "period": "octobre 2026",
-                                                       "items": [{"id": "a", "choices": ["attach", "leave"]}]})
+                                                       "items": [{"id": "a", "choices": ["attach", "retry"]}]})
         self.assertTrue(self.manager._consume(line))
         self.assertEqual(self.manager.get_decision()["id"], "d1")
         self.assertFalse(self.manager._consume("log normal"))
 
-    def test_valider_refuse_une_reponse_incomplete_puis_transmet(self):
+    def test_valider_refuse_un_choix_inconnu_puis_transmet(self):
         process = mock.Mock()
         with mock.patch.object(self.gui, "manager", self.manager):
             self.manager.process, self.manager.running = process, True
-            self.manager.decision = {"id": "d1", "items": [{"id": "a", "choices": ["attach", "leave"]},
-                                                           {"id": "b", "choices": ["leave", "retry"]}]}
-            refused = self.client.post("/api/decision", json={"id": "d1", "answers": {"a": "attach"}})
+            self.manager.decision = {"id": "d1", "items": [{"id": "a", "choices": ["attach", "retry"]},
+                                                           {"id": "b", "choices": ["retry"]}]}
+            refused = self.client.post("/api/decision", json={"id": "d1", "items": {"b": {"choice": "attach"}}})
             self.assertEqual(refused.status_code, 400)
             self.assertEqual(refused.get_json()["missing"], ["b"])
             process.stdin.write.assert_not_called()
-            ok = self.client.post("/api/decision", json={"id": "d1", "answers": {"a": "attach", "b": "leave"}})
+            ok = self.client.post("/api/decision", json={"id": "d1", "items": {"a": {"choice": "attach"}}})
             self.assertEqual(ok.status_code, 200)
             written = process.stdin.write.call_args[0][0]
             self.assertTrue(written.startswith(decision.ANSWER_PREFIX))

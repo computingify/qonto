@@ -130,6 +130,27 @@ def attachment_names(base_url, headers, transaction):
     return names
 
 
+class StopRequested(Exception):
+    """« Arrêter ici » (spec 003, C1) : tout le traitement s'arrête, après les jointures demandées."""
+
+    def __init__(self, society, missing, files_joined=0):
+        self.society = society
+        self.missing = list(missing)            # ["Bouygues 17,99 € du 09/11", ...]
+        self.files_joined = files_joined        # fichiers déposés joints sur Qonto avant l'arrêt
+        self.report = None                      # rapport de la société, complété par processSociety
+        super().__init__(self.message())
+
+    def message(self):
+        text = "Arrêté à ta demande"
+        if self.missing:
+            text += " — il manque : " + ", ".join(self.missing)
+        return text
+
+
+def missing_label(step, transaction):
+    return f"{step.source} {euros(transaction['amount'])} du {day(transaction)[:5]}"
+
+
 # --- Étape d'une source ------------------------------------------------------
 
 class Step:
@@ -147,6 +168,8 @@ class Step:
         self.transactions = transactions or []
         self.left_ids = set()           # restées sans justificatif : signalées ici
         self.joined = 0
+        self.uploaded = {}              # {id de transaction: [fichiers déposés joints]} (spec 003)
+        self.files_joined = 0
         self.partial = 0
         self.outside = []
         self.inside = []
@@ -194,19 +217,31 @@ class Step:
                 pending.append((transaction, found))
         return pending
 
-    def resolve(self, transaction, found, choice):
-        """Applique un choix ; renvoie True s'il faut réessayer."""
+    def resolve(self, transaction, found, choice, files=(), may_retry=True):
+        """
+        Applique la réponse de l'utilisateur : facture trouvée (si choisie) puis
+        chaque fichier déposé. Renvoie True s'il faut réessayer ; sinon une
+        transaction restée sans justificatif est signalée en orange.
+        """
+        justified = False
         if choice == decision.ATTACH and found.get("file") and self._attach(transaction, found):
             self.joined += 1
             self.partial += 1
+            justified = True
             self.report.warning(self.partial_title.format(source=self.source),
                                 f"{euros(transaction['amount'])} le {day(transaction)} — {self.link(transaction, found)}")
-            return False
-        if choice == decision.RETRY:
+        for path in files:
+            if self.attach(transaction, path, os.path.basename(path)):
+                self.joined += 1
+                self.files_joined += 1
+                self.uploaded.setdefault(transaction["id"], []).append(path)
+                justified = True
+        if choice == decision.RETRY and may_retry:
             return True
-        self.left_ids.add(transaction["id"])
-        self.report.warning(f"Transaction {self.source} sans justificatif",
-                            f"{euros(transaction['amount'])} le {day(transaction)} — {self.link(transaction, found)}")
+        if not justified:
+            self.left_ids.add(transaction["id"])
+            self.report.warning(f"Transaction {self.source} sans justificatif",
+                                f"{euros(transaction['amount'])} le {day(transaction)} — {self.link(transaction, found)}")
         return False
 
     def retry(self, transaction):
@@ -247,10 +282,31 @@ class Step:
         return bool(self.attach(transaction, found["file"], name))
 
 
+def read_answer(response):
+    """
+    Réponse de `ask` → (action, {id: (choix, fichiers)}). Accepte aussi l'ancien
+    format {id: choix} (sans fichiers, on continue).
+    """
+    if isinstance(response, dict) and isinstance(response.get("items"), dict) and "action" in response:
+        action = decision.STOP if response["action"] == decision.STOP else decision.CONTINUE
+        entries = response["items"]
+    else:
+        action = decision.CONTINUE
+        entries = {key: {"choice": value} for key, value in (response or {}).items()}
+    result = {}
+    for key, entry in entries.items():
+        entry = entry if isinstance(entry, dict) else {"choice": entry}
+        choice = entry.get("choice")
+        result[key] = (choice if choice in (decision.ATTACH, decision.RETRY) else None,
+                       list(entry.get("files") or []))
+    return action, result
+
+
 def run_steps(society, period, steps, ask=decision.ask):
     """
     Déroule plusieurs étapes pour une société : jointures automatiques, puis
     UNE carte de décision pour toutes les sources, répétée tant qu'on « Réessaie ».
+    « Arrêter ici » joint ce qui a été déposé puis lève StopRequested.
     """
     pending = []                                    # [(step, transaction, found)]
     for step in steps:
@@ -266,11 +322,19 @@ def run_steps(society, period, steps, ask=decision.ask):
             item = step.decision_item(transaction, found)
             item.setdefault("source", step.source)
             items.append(item)
-        answers = ask(society, period, items)
+        action, answers = read_answer(ask(society, period, items))
+        stopping = action == decision.STOP
         retry = []
+        missing = []
         for step, transaction, found in pending:
-            if step.resolve(transaction, found, answers.get(transaction["id"], decision.LEAVE)):
+            choice, files = answers.get(transaction["id"], (None, []))
+            if step.resolve(transaction, found, choice, files, may_retry=not stopping):
                 retry.append((step, transaction))
+            elif transaction["id"] in step.left_ids:
+                missing.append(missing_label(step, transaction))
+        if stopping:
+            raise StopRequested(getattr(society, "value", society), missing,
+                                sum(step.files_joined for step in steps))
         pending = []
         for step, transaction in retry:
             found = step.retry(transaction)

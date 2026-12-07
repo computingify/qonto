@@ -6,7 +6,8 @@ standard, l'interface web (gui_launcher.py) l'intercepte et affiche une carte de
 décision, puis renvoie la réponse sur l'entrée standard du script.
 
     @@DECISION|{"id": "...", "society": "adn-dev", "period": "octobre 2026", "items": [...]}
-    @@ANSWER|{"id": "...", "answers": {"<item id>": "<choix>"}}
+    @@ANSWER|{"id": "...", "action": "continue"|"stop",
+              "items": {"<item id>": {"choice": "attach"|"retry"|null, "files": ["<chemin>"]}}}  (spec 003)
 
 Le mode automatique de l'interface envoie des lignes vides à chaque log : la
 lecture de la réponse les ignore et n'accepte qu'une ligne @@ANSWER| portant le
@@ -14,6 +15,7 @@ même identifiant. Il n'y a pas de délai (arbitrage A4 : attendre sans limite).
 """
 
 import json
+import os
 import sys
 import uuid
 
@@ -21,26 +23,47 @@ DECISION_PREFIX = "@@DECISION|"
 ANSWER_PREFIX = "@@ANSWER|"
 AMAZON_PREFIX = "@@AMAZON|"
 
-# Choix possibles, identifiants stables échangés avec l'interface.
+# Choix possibles, identifiants stables échangés avec l'interface. Un choix
+# vide (None) signifie « rien décidé » : la transaction reste manquante (spec 003, C2).
 ATTACH = "attach"
-LEAVE = "leave"
 RETRY = "retry"
+
+CONTINUE = "continue"
+STOP = "stop"
+
+UPLOAD_DIR_ENV = "QONTO_UPLOAD_DIR"
 
 LABELS = {
     ATTACH: "Joindre la facture trouvée",
-    LEAVE: "Laisser sans justificatif",
     RETRY: "Réessayer",
 }
 
 
-def ask(society, period, items, stdin=None, stdout=None):
+def upload_dir():
+    """Dossier des fichiers déposés par l'utilisateur (le seul où le script accepte des fichiers)."""
+    return os.environ.get(UPLOAD_DIR_ENV) or ""
+
+
+def inside_uploads(path, root=None):
+    """Le chemin est-il un fichier existant situé dans le dossier d'uploads ?"""
+    root = root if root is not None else upload_dir()
+    if not root or not isinstance(path, str) or not path:
+        return False
+    root = os.path.realpath(root)
+    real = os.path.realpath(path)
+    return real.startswith(root + os.sep) and os.path.isfile(real)
+
+
+def ask(society, period, items, stdin=None, stdout=None, uploads=None):
     """
     Publie une décision et attend la réponse.
 
     `items` : liste de dicts avec au moins `id` et `choices` (identifiants
-    ci-dessus). Renvoie {item_id: choix}. Une réponse absente ou invalide pour
-    un élément vaut LEAVE : on ne joint jamais rien sans accord explicite.
-    Si l'entrée standard se ferme (interface arrêtée), tout vaut LEAVE.
+    ci-dessus). Renvoie {"action": "continue" | "stop",
+    "items": {item_id: {"choice": choix | None, "files": [chemins]}}}.
+    Un choix absent ou invalide vaut None (la transaction reste manquante) ; seuls
+    les fichiers situés dans le dossier d'uploads sont acceptés. Si l'entrée
+    standard se ferme (mode Terminal, interface arrêtée), on continue sans rien joindre.
     """
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
@@ -55,7 +78,7 @@ def ask(society, period, items, stdin=None, stdout=None):
     stdout.write(DECISION_PREFIX + json.dumps(payload, ensure_ascii=False) + "\n")
     stdout.flush()
 
-    answers = {}
+    data = {}
     while True:
         line = stdin.readline()
         if not line:
@@ -64,24 +87,32 @@ def ask(society, period, items, stdin=None, stdout=None):
         if not line.startswith(ANSWER_PREFIX):
             continue
         try:
-            data = json.loads(line[len(ANSWER_PREFIX):])
+            candidate = json.loads(line[len(ANSWER_PREFIX):])
         except ValueError:
             continue
-        if data.get("id") != decision_id:
+        if not isinstance(candidate, dict) or candidate.get("id") != decision_id:
             continue
-        answers = data.get("answers") or {}
+        data = candidate
         break
 
+    action = STOP if data.get("action") == STOP else CONTINUE
+    given = data.get("items") if isinstance(data.get("items"), dict) else {}
     result = {}
     for item in items:
-        choice = answers.get(item["id"])
-        result[item["id"]] = choice if choice in item["choices"] else LEAVE
-    return result
+        entry = given.get(item["id"])
+        entry = entry if isinstance(entry, dict) else {}
+        choice = entry.get("choice")
+        files = entry.get("files") if isinstance(entry.get("files"), list) else []
+        result[item["id"]] = {
+            "choice": choice if choice in item["choices"] else None,
+            "files": [f for f in files if inside_uploads(f, uploads)],
+        }
+    return {"action": action, "items": result}
 
 
-def answer_line(decision_id, answers):
+def answer_line(decision_id, items, action=CONTINUE):
     """Ligne à écrire sur l'entrée standard du script pour répondre."""
-    return ANSWER_PREFIX + json.dumps({"id": decision_id, "answers": answers}, ensure_ascii=False)
+    return ANSWER_PREFIX + json.dumps({"id": decision_id, "action": action, "items": items}, ensure_ascii=False)
 
 
 def summary(society, text, stdout=None, source="Amazon"):

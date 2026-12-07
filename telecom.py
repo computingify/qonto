@@ -323,15 +323,15 @@ class TelecomStep(sources.Step):
             cause = found.get("cause") or (
                 f"Montant différent : facture de {euros(found['total']) if found.get('total') is not None else 'montant illisible'}"
                 f" pour {amount} débités.")
-            choices = [decision.ATTACH, decision.LEAVE]
+            choices = [decision.ATTACH, decision.RETRY]
         elif kind == "none":
             cause = found.get("cause") or f"Aucune facture {self.source} trouvée pour ce prélèvement."
-            choices = [decision.LEAVE, decision.RETRY]
+            choices = [decision.RETRY]
         else:
             cause = (f"Transaction {self.source} non reconnue : « {normalize(transaction.get('reference')) or 'vide'} »"
                      f" ({normalize(transaction.get('label'))}, {'crédit' if transaction.get('side') == 'credit' else 'débit'})."
                      " Impossible de retrouver la facture.")
-            choices = [decision.LEAVE, decision.RETRY]
+            choices = [decision.RETRY]
         return {
             "id": transaction["id"],
             "source": self.source,
