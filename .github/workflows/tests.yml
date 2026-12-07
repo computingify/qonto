@@ -20,7 +20,8 @@ concurrency:
 jobs:
   pytest:
     name: pytest
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) ne fournit plus Python 3.9.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
