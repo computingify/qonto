@@ -348,6 +348,11 @@ class Zip(WithUploads):
         super().setUp()
         self.work = tempfile.mkdtemp(prefix="test-zip-")
         self.addCleanup(shutil.rmtree, self.work, True)
+        # Pas de confidential.json en CI : identifiants Qonto factices pendant tout le test.
+        for name, value in (("getOrganisation", "org"), ("getSecretKey", "key"), ("getSlug", "slug"), ("getIban", "")):
+            patcher = mock.patch("extInfoAccess." + name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def client(self, transactions):
         with mock.patch("extInfoAccess.getOrganisation", return_value="org"), \
