@@ -484,8 +484,6 @@
         .decision-card.hidden { display: none; }
         .d-intro { font-size: 13px; color: #9aa3c0; margin: -4px 0 8px; }
         .tx { border-top: 1px solid #1e2749; padding: 14px 10px; margin: 0 -10px; border-radius: 6px; transition: background-color .2s; }
-        .tx.missing { background: rgba(255, 92, 108, .08); }
-        .tx.missing .amt::after { content: " · choix manquant"; font-size: 12px; font-weight: 600; color: #ff5c6c; }
         .tx-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
         .amt { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
         .tx-date { color: #9aa3c0; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -497,10 +495,43 @@
         .tx-choices { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
         .tx-choices button { background: #1c2340; color: #e0e0e0; border: 1px solid #1e2749; padding: 8px 11px; font-weight: 500; font-size: 13px; text-transform: none; letter-spacing: 0; }
         .tx-choices button[aria-pressed="true"] { background: #0f3a63; border-color: #00d4ff; color: #fff; }
-        .d-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+        .tx.drag { background: rgba(0, 212, 255, .08); box-shadow: inset 0 0 0 1px #00d4ff; }
+        .tx-state { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+        .tx-state.miss { background: rgba(255, 92, 108, .13); color: #ff8a96; }
+        .tx-state.done { background: rgba(34, 211, 154, .13); color: #22d39a; }
+        .tx-state.retry { background: rgba(0, 153, 255, .13); color: #6cc4ff; }
+        .tx-cause.solved { color: #9aa3c0; text-decoration: line-through; text-decoration-color: rgba(154, 163, 192, .4); }
+        .tx-choices button:focus-visible, .tx-choices label:focus-within, .btn-decide:focus-visible, .btn-halt:focus-visible, .tx-files button:focus-visible { outline: 2px solid #00d4ff; outline-offset: 2px; }
+        .tx-choices label { display: inline-flex; align-items: center; gap: 6px; background: #1c2340; color: #e0e0e0; border: 1px solid #1e2749; border-radius: 8px; padding: 8px 11px; font-weight: 500; font-size: 13px; cursor: pointer; transition: border-color .15s; }
+        .tx-choices label:hover { border-color: #3a4775; }
+        .tx-choices label svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .tx-drop { font-size: 12px; color: #9aa3c0; margin-top: 6px; }
+        .tx-files { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+        .tx-files li { display: flex; align-items: center; gap: 10px; background: #0f1424; border: 1px solid #1e2749; border-radius: 8px; padding: 7px 10px; font-size: 13px; animation: d-rise .22s cubic-bezier(.2, .8, .2, 1); }
+        .tx-files .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tx-files .fs { color: #9aa3c0; font-variant-numeric: tabular-nums; font-size: 12px; }
+        .tx-files button { background: none; border: 0; color: #00d4ff; padding: 2px 4px; font-weight: 500; font-size: 12px; text-transform: none; letter-spacing: 0; }
+        .tx-refused { font-size: 12.5px; color: #ff5c6c; margin-top: 6px; }
+        .tx-refused:empty { display: none; }
+        @keyframes d-rise { from { opacity: 0; transform: translateY(6px); } }
+        .d-foot { margin-top: 14px; padding-top: 14px; border-top: 1px solid #1e2749; }
+        .d-sum { font-size: 13px; color: #e0e0e0; }
+        .d-sum.ok { color: #22d39a; }
+        .d-sum ul { list-style: none; padding: 0; margin: 6px 0 0; }
+        .d-sum li { font-size: 13px; color: #ff8a96; font-variant-numeric: tabular-nums; margin: 3px 0 0; }
+        .d-sum .d-retry { margin-top: 6px; color: #6cc4ff; }
+        .d-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
         .btn-decide { background: #22d39a; color: #062a1d; white-space: nowrap; flex: none; }
-        .btn-decide[aria-disabled="true"] { opacity: .45; }
-        .d-refuse { font-size: 13px; color: #ff5c6c; }
+        .btn-halt { background: #2a1a24; color: #ff8a96; border: 1px solid #5a2a38; white-space: nowrap; flex: none; text-transform: none; letter-spacing: 0; }
+        .btn-halt:hover { background: #3a1d2a; }
+        .btn-decide[aria-disabled="true"], .btn-halt[aria-disabled="true"] { opacity: .55; cursor: wait; }
+        .d-refuse { display: block; font-size: 13px; color: #ff5c6c; margin-top: 8px; }
+        .d-refuse:empty { display: none; }
+        @media (prefers-reduced-motion: reduce) {
+            .tx-files li { animation: none; }
+            .tx, .tx-choices label { transition: none; }
+        }
         .src-tag { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 2px 7px; border-radius: 5px; background: #1c2340; color: #9aa3c0; margin-right: 8px; vertical-align: 2px; }
     </style>
 </head>
@@ -548,13 +579,17 @@
             <div class="amz-lines" id="amzLines" aria-live="polite"></div>
         </div>
 
-        <!-- Décision justificatifs : Amazon (spec 001), Bouygues et Free (spec 002) -->
+        <!-- Justificatifs manquants : Amazon (spec 001), Bouygues et Free (spec 002), fichiers et arrêt (spec 003) -->
         <section class="card decision-card hidden" id="decisionCard" aria-labelledby="decisionTitle">
-            <div class="section-title" id="decisionTitle">Décision Amazon</div>
+            <div class="section-title" id="decisionTitle">Justificatifs manquants</div>
             <p class="d-intro" id="decisionIntro"></p>
             <div id="decisionList"></div>
             <div class="d-foot">
-                <button class="btn-decide" id="decideBtn" aria-disabled="true">Valider et continuer</button>
+                <div class="d-sum" id="decisionSum" aria-live="polite"></div>
+                <div class="d-btns">
+                    <button class="btn-decide" id="decideBtn" type="button">Continuer</button>
+                    <button class="btn-halt" id="haltBtn" type="button">Arrêter ici</button>
+                </div>
                 <span class="d-refuse" id="decisionRefuse" role="alert"></span>
             </div>
         </section>
@@ -820,126 +855,276 @@
             });
         }
 
-        // --- Carte de décision : Amazon (spec 001), Bouygues et Free (spec 002) ---
+        // --- Carte « Justificatifs manquants » : Amazon (spec 001), Bouygues et Free (spec 002), fichiers et arrêt (spec 003) ---
         let shownDecision = null;
-        const answers = {};
+        let decisionItems = [];
+        const choices = {};        // {id de transaction: {found, retry, files: [{fileId, name, size}]}}
+        let uploading = [];        // envois en cours : « Continuer » les attend
+        const UPLOAD_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>';
+        const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
 
         function hideDecision() {
             shownDecision = null;
+            decisionItems = [];
             document.getElementById('decisionCard').classList.add('hidden');
+        }
+
+        const fileSize = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' Ko'
+            : (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo';
+        const shortDate = item => item.date.slice(0, 5);
+        const txLabel = item => `${item.source || 'Amazon'} ${item.amount} du ${shortDate(item)}`;
+        const isMissing = item => { const c = choices[item.id]; return !c.found && !c.files.length; };
+
+        function stateBadge(item) {
+            const c = choices[item.id];
+            if (c.retry) return ['retry', 'à rechercher'];
+            if (!isMissing(item)) return ['done', 'justifiée'];
+            return ['miss', 'manquante'];
+        }
+
+        function nodeOf(item) { return document.querySelector(`#decisionList .tx[data-id="${item.id}"]`); }
+
+        function refreshTx(item) {
+            const tx = nodeOf(item);
+            if (!tx) return;
+            const c = choices[item.id];
+            const [cls, text] = stateBadge(item);
+            const badge = tx.querySelector('.tx-state');
+            badge.className = 'tx-state ' + cls;
+            badge.textContent = text;
+            tx.querySelector('.tx-cause').classList.toggle('solved', !isMissing(item));
+            tx.querySelectorAll('.tx-choices button[data-kind]').forEach(b =>
+                b.setAttribute('aria-pressed', String(b.dataset.kind === 'found' ? c.found : c.retry)));
+            tx.querySelector('.tx-choices label span').textContent = c.files.length ? 'Ajouter un fichier' : 'Joindre un fichier';
+            const list = tx.querySelector('.tx-files');
+            list.innerHTML = '';
+            c.files.forEach(file => {
+                const li = document.createElement('li');
+                const name = document.createElement('span');
+                name.className = 'fn'; name.textContent = file.name; name.title = file.name;
+                const size = document.createElement('span');
+                size.className = 'fs'; size.textContent = fileSize(file.size);
+                const remove = document.createElement('button');
+                remove.type = 'button'; remove.textContent = 'Retirer';
+                remove.setAttribute('aria-label', 'Retirer ' + file.name);
+                remove.addEventListener('click', () => removeFile(item, file));
+                li.append(name, size, remove);
+                list.appendChild(li);
+            });
+            tx.querySelector('.tx-refused').textContent = c.refused || '';
+        }
+
+        function refreshFoot() {
+            const missing = decisionItems.filter(item => isMissing(item) && !choices[item.id].retry);
+            const retrying = decisionItems.filter(item => choices[item.id].retry);
+            const sum = document.getElementById('decisionSum');
+            const go = document.getElementById('decideBtn');
+            const halt = document.getElementById('haltBtn');
+            sum.className = 'd-sum';
+            sum.innerHTML = '';
+            if (!missing.length && !retrying.length) {
+                sum.classList.add('ok');
+                sum.textContent = 'Tout est justifié.';
+                go.textContent = 'Joindre et continuer';
+                halt.hidden = true;
+                return;
+            }
+            if (missing.length) {
+                const head = document.createElement('div');
+                head.textContent = `Il manquera ${missing.length} justificatif${missing.length > 1 ? 's' : ''} :`;
+                const ul = document.createElement('ul');
+                missing.forEach(item => {
+                    const li = document.createElement('li');
+                    li.textContent = txLabel(item);
+                    ul.appendChild(li);
+                });
+                sum.append(head, ul);
+            }
+            if (retrying.length) {
+                const r = document.createElement('div');
+                r.className = 'd-retry';
+                r.textContent = `${retrying.length} à rechercher de nouveau en continuant.`;
+                sum.appendChild(r);
+            }
+            go.textContent = missing.length ? `Continuer sans ${missing.length > 1 ? 'eux' : 'lui'}` : 'Continuer';
+            halt.hidden = false;
+        }
+
+        function toggleButton(text, kind, onClick) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.textContent = text; b.dataset.kind = kind;
+            b.setAttribute('aria-pressed', 'false');
+            b.addEventListener('click', onClick);
+            return b;
+        }
+
+        async function discardFiles(c) {
+            const gone = c.files.splice(0);
+            await Promise.all(gone.map(f => fetch('/api/decision/file/' + f.fileId, { method: 'DELETE' }).catch(() => {})));
+        }
+
+        async function removeFile(item, file) {
+            const c = choices[item.id];
+            c.files = c.files.filter(f => f !== file);
+            c.refused = '';
+            refreshTx(item); refreshFoot();
+            await fetch('/api/decision/file/' + file.fileId, { method: 'DELETE' }).catch(() => {});
+        }
+
+        async function addFiles(item, files) {
+            const c = choices[item.id];
+            const decisionId = shownDecision;
+            const refusals = [];
+            c.refused = '';
+            for (const file of files) {
+                const form = new FormData();
+                form.append('decision', decisionId);
+                form.append('transaction', item.id);
+                form.append('file', file, file.name);
+                const sending = fetch('/api/decision/file', { method: 'POST', body: form })
+                    .then(async r => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
+                    .catch(() => ({ ok: false, data: { error: `« ${file.name} » : envoi impossible.` } }));
+                uploading.push(sending);
+                const { ok, data } = await sending;
+                uploading = uploading.filter(p => p !== sending);
+                if (decisionId !== shownDecision) return;      // la carte a changé entre-temps
+                if (!ok) { refusals.push(data.error || `« ${file.name} » refusé.`); continue; }
+                c.files.push({ fileId: data.fileId, name: data.name, size: data.size });
+                c.retry = false;
+                refreshTx(item); refreshFoot();
+            }
+            c.refused = refusals.join(' ');
+            refreshTx(item); refreshFoot();
+        }
+
+        function buildTx(item, single) {
+            const c = choices[item.id];
+            const tx = document.createElement('div');
+            tx.className = 'tx'; tx.dataset.id = item.id;
+            tx.innerHTML = `
+                <div class="tx-top"><span class="amt"></span><span class="tx-state"></span></div>
+                <div class="tx-date"></div>
+                <div class="tx-order"></div>
+                <div class="tx-cause"></div>
+                <div class="tx-links"></div>
+                <div class="tx-choices" role="group"></div>
+                <ul class="tx-files"></ul>
+                <p class="tx-refused" role="alert"></p>
+                <div class="tx-drop">ou glisse le fichier sur cette ligne</div>`;
+            const amt = tx.querySelector('.amt');
+            if (!single) {
+                const tag = document.createElement('span');
+                tag.className = 'src-tag';
+                tag.textContent = item.source || 'Amazon';
+                amt.appendChild(tag);
+            }
+            amt.append(item.amount);
+            tx.querySelector('.tx-date').textContent = 'le ' + item.date;
+            tx.querySelector('.tx-order').textContent = item.ref
+                || (item.order ? 'Commande ' + item.order : 'Commande inconnue');
+            const cause = tx.querySelector('.tx-cause');
+            cause.textContent = item.cause;
+            if (item.severity === 'missing') cause.classList.add('missing');
+            const links = tx.querySelector('.tx-links');
+            const linkList = item.links ? item.links.map(l => [l.href, l.label]) :
+                [[item.orderUrl, item.order ? 'Voir la commande sur Amazon' : 'Voir mes commandes Amazon'],
+                 [item.askUrl, 'Demander une facture']];
+            linkList.forEach(([href, label]) => {
+                if (!href) return;
+                const a = document.createElement('a');
+                a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label;
+                links.appendChild(a);
+            });
+            const group = tx.querySelector('.tx-choices');
+            group.setAttribute('aria-label', `Actions pour ${txLabel(item)}`);
+            if (item.choices.includes('attach')) {
+                group.appendChild(toggleButton(item.attachLabel || 'Joindre la facture trouvée', 'found', () => {
+                    c.found = !c.found;
+                    if (c.found) c.retry = false;
+                    refreshTx(item); refreshFoot();
+                }));
+            }
+            const label = document.createElement('label');
+            label.innerHTML = UPLOAD_ICON + '<span>Joindre un fichier</span>';
+            const input = document.createElement('input');
+            input.type = 'file'; input.className = 'vh'; input.multiple = true; input.accept = FILE_ACCEPT;
+            input.addEventListener('change', () => { const picked = [...input.files]; input.value = ''; addFiles(item, picked); });
+            label.appendChild(input);
+            group.appendChild(label);
+            if (item.choices.includes('retry')) {
+                group.appendChild(toggleButton('Réessayer', 'retry', async () => {
+                    c.retry = !c.retry;
+                    if (c.retry) { c.found = false; await discardFiles(c); c.refused = ''; }
+                    refreshTx(item); refreshFoot();
+                }));
+            }
+            tx.addEventListener('dragover', e => { e.preventDefault(); tx.classList.add('drag'); });
+            tx.addEventListener('dragleave', e => { if (!tx.contains(e.relatedTarget)) tx.classList.remove('drag'); });
+            tx.addEventListener('drop', e => {
+                e.preventDefault(); tx.classList.remove('drag');
+                addFiles(item, [...e.dataTransfer.files]);
+            });
+            return tx;
         }
 
         function renderDecision(pending) {
             if (!pending) { if (shownDecision) hideDecision(); return; }
             if (shownDecision === pending.id) return;
             shownDecision = pending.id;
-            Object.keys(answers).forEach(k => delete answers[k]);
+            decisionItems = pending.items;
+            uploading = [];
+            Object.keys(choices).forEach(k => delete choices[k]);
+            pending.items.forEach(item => { choices[item.id] = { found: false, retry: false, files: [], refused: '' }; });
             const society = SOCIETIES[pending.society] || pending.society;
             const sources = [...new Set(pending.items.map(item => item.source || 'Amazon'))];
             const single = sources.length === 1 ? sources[0] : null;
             document.getElementById('decisionTitle').textContent =
-                `Décision ${single || 'justificatifs'} · ${society} · ${pending.period}`;
+                `Justificatifs manquants · ${society} · ${pending.period}`;
             const n = pending.items.length;
             document.getElementById('decisionIntro').textContent =
-                `${n} transaction${n > 1 ? 's' : ''} de ${pending.period} ${n > 1 ? 'ont' : 'a'} besoin de toi.`;
+                `${n} transaction${n > 1 ? 's' : ''} de ${pending.period} sans facture trouvée. Joins le fichier si tu l'as, sinon décide en bas.`;
             document.getElementById('decisionRefuse').textContent = '';
             const list = document.getElementById('decisionList');
             list.innerHTML = '';
             pending.items.forEach(item => {
-                const tx = document.createElement('div');
-                tx.className = 'tx'; tx.dataset.id = item.id;
-                tx.dataset.label = (single ? '' : (item.source || 'Amazon') + ' ') + item.amount;
-                tx.innerHTML = `
-                    <div class="tx-top"><span class="amt"></span><span class="tx-date"></span></div>
-                    <div class="tx-order"></div>
-                    <div class="tx-cause"></div>
-                    <div class="tx-links"></div>
-                    <div class="tx-choices" role="group"></div>`;
-                const amt = tx.querySelector('.amt');
-                if (!single) {
-                    const tag = document.createElement('span');
-                    tag.className = 'src-tag';
-                    tag.textContent = item.source || 'Amazon';
-                    amt.appendChild(tag);
-                }
-                amt.append(item.amount);
-                tx.querySelector('.tx-date').textContent = 'le ' + item.date;
-                tx.querySelector('.tx-order').textContent = item.ref
-                    || (item.order ? 'Commande ' + item.order : 'Commande inconnue');
-                const cause = tx.querySelector('.tx-cause');
-                cause.textContent = item.cause;
-                if (item.severity === 'missing') cause.classList.add('missing');
-                const links = tx.querySelector('.tx-links');
-                const linkList = item.links ? item.links.map(l => [l.href, l.label]) :
-                    [[item.orderUrl, item.order ? 'Voir la commande sur Amazon' : 'Voir mes commandes Amazon'],
-                     [item.askUrl, 'Demander une facture']];
-                linkList.forEach(([href, label]) => {
-                    if (!href) return;
-                    const a = document.createElement('a');
-                    a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label;
-                    links.appendChild(a);
-                });
-                const group = tx.querySelector('.tx-choices');
-                group.setAttribute('aria-label', `Choix pour ${item.amount} du ${item.date}`);
-                item.choices.forEach(choice => {
-                    const b = document.createElement('button');
-                    b.type = 'button';
-                    b.textContent = pending.labels[choice] || choice;
-                    b.setAttribute('aria-pressed', 'false');
-                    b.addEventListener('click', () => {
-                        answers[item.id] = choice;
-                        group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-                        tx.classList.remove('missing');
-                        refreshDecide(pending);
-                    });
-                    group.appendChild(b);
-                });
-                list.appendChild(tx);
+                list.appendChild(buildTx(item, single));
+                refreshTx(item);
             });
-            refreshDecide(pending);
+            refreshFoot();
+            const buttons = [document.getElementById('decideBtn'), document.getElementById('haltBtn')];
+            buttons.forEach(b => b.setAttribute('aria-disabled', 'false'));
             document.getElementById('decisionCard').classList.remove('hidden');
             document.getElementById('decisionCard').scrollIntoView({ block: 'nearest' });
         }
 
-        function missingItems(pending) {
-            return pending.items.filter(item => !answers[item.id]);
-        }
-
-        function refreshDecide(pending) {
-            const missing = missingItems(pending);
-            document.getElementById('decideBtn').setAttribute('aria-disabled', String(missing.length > 0));
-            if (!missing.length) document.getElementById('decisionRefuse').textContent = '';
-        }
-
-        document.getElementById('decideBtn').addEventListener('click', async () => {
+        async function submitDecision(action) {
             const pendingId = shownDecision;
-            const list = [...document.querySelectorAll('#decisionList .tx')];
-            const missing = list.filter(tx => !answers[tx.dataset.id]);
-            if (missing.length) {
-                missing.forEach(tx => tx.classList.add('missing'));
-                const first = missing[0];
-                document.getElementById('decisionRefuse').textContent = missing.length === 1
-                    ? `Il manque ton choix pour ${first.dataset.label} du ${first.querySelector('.tx-date').textContent.replace('le ', '')}.`
-                    : `Il manque ton choix pour ${missing.length} transactions (surlignées en rouge).`;
-                first.scrollIntoView({ block: 'nearest' });
-                return;
-            }
+            const buttons = [document.getElementById('decideBtn'), document.getElementById('haltBtn')];
+            if (buttons[0].getAttribute('aria-disabled') === 'true') return;
+            buttons.forEach(b => b.setAttribute('aria-disabled', 'true'));
+            await Promise.all(uploading);                     // un fichier en cours d'envoi est attendu
+            if (pendingId !== shownDecision) return;
+            const items = {};
+            decisionItems.forEach(item => {
+                const c = choices[item.id];
+                items[item.id] = { choice: c.found ? 'attach' : (c.retry ? 'retry' : null), files: c.files.map(f => f.fileId) };
+            });
             const result = await fetch('/api/decision', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: pendingId, answers: { ...answers } })
-            });
-            if (result.ok) {
+                body: JSON.stringify({ id: pendingId, action, items })
+            }).catch(() => null);
+            if (result && result.ok) {
                 hideDecision();
             } else {
-                const data = await result.json().catch(() => ({}));
-                (data.missing || []).forEach(id => {
-                    const tx = document.querySelector(`#decisionList .tx[data-id="${id}"]`);
-                    if (tx) tx.classList.add('missing');
-                });
-                document.getElementById('decisionRefuse').textContent = data.error || 'Réponse refusée : un choix manque.';
+                const data = result ? await result.json().catch(() => ({})) : {};
+                buttons.forEach(b => b.setAttribute('aria-disabled', 'false'));
+                document.getElementById('decisionRefuse').textContent = data.error || 'Réponse non transmise, réessaie.';
             }
-        });
+        }
+
+        document.getElementById('decideBtn').addEventListener('click', () => submitDecision('continue'));
+        document.getElementById('haltBtn').addEventListener('click', () => submitDecision('stop'));
 
         function updateUI() {
             document.getElementById('startBtn').disabled = isRunning;
