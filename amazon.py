@@ -89,6 +89,17 @@ class AmazonBrowser(chrome.SiteBrowser):
     def _on_login_page(self):
         return "/ap/" in self._page.url
 
+    def _connected(self):
+        """Cookie de session amazon.fr (lu dans la session, sans réseau), hors connexion et captcha."""
+        url = self._page.url
+        if "/ap/" in url or "/errors/validateCaptcha" in url:
+            return False
+        names = {c.get("name") for c in self.context.cookies("https://www.amazon.fr")}
+        return bool(names & {"at-acbfr", "sess-at-acbfr"})
+
+    def _after_login(self):
+        self._page.goto(self.home_url, wait_until="domcontentloaded")
+
     def invoice_links(self, order_id):
         links = self._page.evaluate("""async (order) => {
             const r = await fetch('/your-orders/invoice/popover?orderId=' + order, { credentials: 'include' });

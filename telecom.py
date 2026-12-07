@@ -135,6 +135,8 @@ class BouyguesBrowser(chrome.SiteBrowser):
         super().__init__(notify, session)
         self._response = None
         self._watched = None
+        self._reloaded = False
+        self._bare_polls = 0
 
     def _watch(self):
         """Écoute toute la session (pas un seul onglet) : la connexion peut changer d'onglet."""
@@ -172,22 +174,34 @@ class BouyguesBrowser(chrome.SiteBrowser):
     def _logged_in(self):
         return self._response is not None
 
+    def _path(self):
+        url = urlparse(self._page.url)
+        return url.path if url.netloc == "www.bouyguestelecom.fr" else ""
+
+    def _connected(self):
+        """L'espace client n'est servi qu'une fois connecté."""
+        return self._path().startswith("/mon-compte/")
+
+    def _after_login(self):
+        if not self._path().startswith("/mon-compte/mes-factures"):
+            self._page.goto(self.home_url, wait_until="domcontentloaded")
+
+    def _on_hold_page(self):
+        return self._connected()
+
+    def _each_poll(self):
+        """« Mes factures » sans liste : un seul rechargement, après 30 s (déjà connecté, rien n'est interrompu)."""
+        if self._reloaded:
+            return
+        self._bare_polls = self._bare_polls + 1 if self._path().startswith("/mon-compte/mes-factures") else 0
+        if self._bare_polls >= 15:
+            self._reloaded = True
+            self._page.goto(self.home_url, wait_until="domcontentloaded")
+
     def _wait_login(self):
-        """Comme le socle, mais « Mes factures » affichée sans liste reçue est rechargée toutes les 15 s."""
-        stuck = 0
-        while not self._logged_in():
-            self._page.wait_for_timeout(2000)
-            if self._logged_in():
-                break
-            path = urlparse(self._page.url)
-            on_invoices = path.netloc == "www.bouyguestelecom.fr" and path.path.startswith("/mon-compte/mes-factures")
-            stuck = stuck + 1 if on_invoices else 0
-            if (not self._on_login_page() or stuck >= 8):
-                stuck = 0
-                try:
-                    self._page.goto(self.home_url, wait_until="domcontentloaded")
-                except Exception:
-                    pass
+        self._reloaded = False
+        self._bare_polls = 0
+        super()._wait_login()
 
     def _on_login_page(self):
         url = urlparse(self._page.url)
