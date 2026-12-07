@@ -1,0 +1,9 @@
+# Dépendances nécessaires à la suite de tests (CI : .github/workflows/tests.yml).
+# L'installation complète de l'application est décrite dans install.txt.
+pytest
+requests
+flask
+python-dateutil
+google-api-python-client
+google-auth-httplib2
+google-auth-oauthlib

@@ -110,15 +110,55 @@ class SiteBrowser:
     def _settle(self):
         """Laisse le site rediriger vers sa page de connexion s'il le doit."""
 
+    def _connected(self):
+        """Signe positif de connexion propre au site (cookie, adresse…). Par défaut : aucun."""
+        return False
+
+    def _begin_wait(self):
+        """Appelé au début de l'attente (ex. : noter les cookies déjà présents). Par défaut : rien."""
+
+    def _after_login(self):
+        """
+        L'unique navigation vers la page des factures, après un signe positif.
+        Rend vrai si elle a navigué (la navigation est alors consommée). Par défaut : aucune.
+        """
+        return False
+
+    def _on_hold_page(self):
+        """Page où l'utilisateur est peut-être déjà connecté (hors pages de connexion connues)."""
+        return not self._on_login_page()
+
+    def _each_poll(self):
+        """Appelé à chaque tour d'attente (2 s), sans navigation par défaut."""
+
     def _wait_login(self):
-        """Hors des pages de connexion (identifiant, code SMS…), on revient à l'accueil du site."""
+        """
+        Spec 004 : tant que la connexion n'est pas confirmée, l'onglet appartient à
+        l'utilisateur (captcha, code SMS… passent par des adresses inconnues). On
+        n'y navigue qu'une fois, après un signe positif (`_connected`).
+        """
+        self._begin_wait()
+        navigated = False
+        warned = False
+        idle = 0                            # tours consécutifs hors page de connexion
         while not self._logged_in():
             self._page.wait_for_timeout(2000)
-            if not self._on_login_page() and not self._logged_in():
+            if self._logged_in():
+                break
+            if not navigated and self._connected():
                 try:
-                    self._page.goto(self.home_url, wait_until="domcontentloaded")
+                    navigated = bool(self._after_login())
                 except Exception:
-                    pass
+                    navigated = True        # une tentative seulement, même en échec
+            try:
+                self._each_poll()
+            except Exception:
+                pass
+            idle = idle + 1 if self._on_hold_page() else 0
+            if idle >= 30 and not warned:   # 60 s
+                warned = True
+                self.notify(f"{self.name} : si tu es connecté, ouvre la page des factures dans la fenêtre Chrome, "
+                            "l'application reprendra d'elle-même.")
 
     def open(self):
         self._goto_home()
