@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-09T16:47:28.343Z",
         "reason": "Claude: .stage is a mock window frame showing QontoUpdate's existing card layout inside a spec document; transaction rows already flattened to dividers"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "specs/003-justificatifs-manquants/resume.html"
+        ],
+        "createdAt": "2026-12-07T13:38:10.614Z",
+        "reason": "Claude: the .c cards inside .stage are a faithful mockup of the real app's cards (templates/index.html), framed on the spec page as in spec 002"
       }
     ]
   }
