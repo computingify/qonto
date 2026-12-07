@@ -133,7 +133,7 @@ class F1Reperage(Base):
         items = {i["id"]: i for i in ask.asked[0]}
         self.assertIn("non reconnue", items["x"]["cause"])
         self.assertIn("crédit", items["r"]["cause"])
-        self.assertEqual(items["x"]["choices"], [decision.LEAVE, decision.RETRY])
+        self.assertEqual(items["x"]["choices"], [decision.RETRY])
         self.assertEqual(step.left_ids, {"x", "r"})
 
     def test_hors_periode_signale_et_justifiee_ignoree(self):
@@ -159,7 +159,7 @@ class F2Free(Base):
         item = ask.asked[0][0]
         self.assertEqual(item["source"], "Free")
         self.assertIn("n° 999", item["cause"])
-        self.assertEqual(item["choices"], [decision.LEAVE, decision.RETRY])
+        self.assertEqual(item["choices"], [decision.RETRY])
         self.assertEqual(item["links"][0]["href"], telecom.FREE_HOME)
         self.assertTrue(any("Transaction Free sans justificatif" in w for w in self.report.warnings))
 
@@ -169,7 +169,7 @@ class F2Free(Base):
         self.run_steps([self.free([free("f", "1510870586", "2026-11-05")], 2026, 11, ask=ask, pdf=pdf)], ask)
         item = ask.asked[0][0]
         self.assertIn("35,99 €", item["cause"])
-        self.assertEqual(item["choices"], [decision.ATTACH, decision.LEAVE])
+        self.assertEqual(item["choices"], [decision.ATTACH, decision.RETRY])
         self.assertEqual(len(self.attached), 1)
         self.assertTrue(any("joint malgré un montant différent" in w for w in self.report.warnings))
 
@@ -229,19 +229,19 @@ class F2Bouygues(Base):
         self.assertEqual(len(ask.asked[0]), 1)
 
     def test_montant_sans_facture_decision(self):
-        ask = FakeAsk({"b": decision.LEAVE})
+        ask = FakeAsk({"b": None})
         self.run_steps([self.bouygues([bt("b", 23.49, "2026-11-09")], 2026, 11, ask=ask)], ask)
         item = ask.asked[0][0]
         self.assertEqual(item["source"], "Bouygues")
         self.assertEqual(item["ref"], "Facture du 27/10/2026")
         self.assertIn("17,99 €", item["cause"])
-        self.assertEqual(item["choices"], [decision.ATTACH, decision.LEAVE])
+        self.assertEqual(item["choices"], [decision.ATTACH, decision.RETRY])
         self.assertEqual(self.attached, [])
 
     def test_aucune_facture_avant_le_prelevement(self):
         ask = FakeAsk({})
         self.run_steps([self.bouygues([bt("b", 17.99, "2026-11-09")], 2026, 11, invoices=[], ask=ask)], ask)
-        self.assertEqual(ask.asked[0][0]["choices"], [decision.LEAVE, decision.RETRY])
+        self.assertEqual(ask.asked[0][0]["choices"], [decision.RETRY])
 
     def test_pdf_annonce_une_autre_date_de_prelevement(self):
         ask = FakeAsk({})

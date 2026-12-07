@@ -98,6 +98,30 @@ amazon-profile/ est renommé au premier lancement, la session Amazon est
 conservée).
 
 ----------------------------------------
+  Justificatifs manquants : joindre un fichier ou s'arrêter (spec 003)
+----------------------------------------
+La carte, renommée « Justificatifs manquants », reste la même pour Amazon,
+Bouygues et Free. Sur chaque transaction : « Joindre la facture trouvée »
+(montant différent), « Joindre un fichier » (bouton ou glisser-déposer,
+PDF/JPG/PNG, 15 Mo max, plusieurs fichiers possibles, cumulables avec la
+facture trouvée) et « Réessayer ». Aucun choix n'est obligatoire : sans
+action, la transaction reste manquante et le pied de carte la liste.
+Un fichier refusé s'affiche en rouge sur la ligne, avec la raison. Rien
+n'est envoyé à Qonto avant la validation : « Retirer » défait un dépôt.
+- « Continuer sans eux » : les fichiers sont joints, les transactions
+  restantes sont signalées en orange, le zip est produit.
+- « Arrêter ici » : les fichiers déposés sont joints, puis TOUT le
+  traitement s'arrête. La société passe en rouge (« Arrêté à ta demande —
+  il manque : … »), sans zip ; les sociétés suivantes sont en rouge
+  « Non traitée : arrêt demandé sur … ». Relancer le mois entier ensuite :
+  ce qui est déjà joint sur Qonto ne repasse pas en décision.
+Si Qonto n'affiche pas encore un fichier joint au moment du zip, il est
+copié tel quel dans le zip (orange : « Justificatif joint, pas encore
+visible sur Qonto »). Les fichiers déposés vivent dans un dossier
+temporaire supprimé en fin de traitement. Correctif : un 3e justificatif
+d'une même transaction n'écrase plus le 2e dans le zip.
+
+----------------------------------------
   Lancement manuel (équivalent, Terminal)
 ----------------------------------------
 python3 gui_launcher.py

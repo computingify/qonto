@@ -13,10 +13,50 @@ from datetime import datetime
 from queue import Queue, Empty
 import webbrowser
 import time
+import re
+import shutil
+import tempfile
+import uuid
 import status
 import decision
 
 app = Flask(__name__, template_folder='templates')
+
+# Fichiers déposés sur une transaction (spec 003) : PDF, JPG, PNG, 15 Mo maximum.
+MAX_UPLOAD = 15 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
+ALLOWED_EXTENSIONS = {
+    'pdf': (b'%PDF',),
+    'png': (b'\x89PNG',),
+    'jpg': (b'\xff\xd8',),
+    'jpeg': (b'\xff\xd8',),
+}
+
+
+@app.errorhandler(413)
+def _too_large(_error):
+    return jsonify({'error': 'Fichier refusé : 64 Mo maximum par envoi, 15 Mo par fichier.'}), 400
+
+
+def _size_fr(n):
+    if n < 1024 * 1024:
+        return f"{max(1, round(n / 1024))} Ko"
+    mo = n / 1024 / 1024
+    return (f"{mo:.0f}" if abs(mo - round(mo)) < 0.05 else f"{mo:.1f}".replace('.', ',')) + " Mo"
+
+
+def _safe_name(name, extension):
+    """Nom d'origine sans chemin ni caractère de contrôle : jamais un chemin fourni par le client."""
+    base = re.split(r'[\\/]', name or '')[-1]
+    base = ''.join(c for c in base if c.isprintable()).strip().lstrip('.')
+    base = base or f"justificatif.{extension}"
+    # Un nom de plus de 255 octets est refusé par le système de fichiers : on le raccourcit.
+    stem, dot, ext = base.rpartition('.')
+    if not dot:
+        stem, ext = base, ''
+    while len((stem + dot + ext).encode('utf-8')) > 200 and stem:
+        stem = stem[:-1]
+    return (stem + dot + ext) if stem else f"justificatif.{extension}"
 
 
 def _describe(items):
@@ -48,7 +88,70 @@ class ScriptManager:
         self.amazon = {}
         self.sources = {}
         self.stdin_lock = threading.Lock()
-    
+        # Fichiers déposés (spec 003) : dossier temporaire de la session et
+        # {fileId: {decision, item, path, name, size}}.
+        self.upload_dir = None
+        self.files = {}
+        self.files_lock = threading.Lock()
+
+    def new_upload_dir(self):
+        """Dossier temporaire de la session, recréé à chaque démarrage."""
+        self.cleanup_uploads()
+        self.upload_dir = tempfile.mkdtemp(prefix="qonto-uploads-")
+        return self.upload_dir
+
+    def cleanup_uploads(self, directory=None):
+        """Supprime le dossier d'uploads. Avec `directory`, seulement celui-là : un ancien
+        traitement qui finit après un redémarrage ne supprime pas le dossier du nouveau."""
+        with self.files_lock:
+            if directory is None or directory == self.upload_dir:
+                self.files = {}
+                directory, self.upload_dir = self.upload_dir, None
+        if directory:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    def add_file(self, decision_id, item_id, filename, data):
+        """Contrôle et range un fichier déposé. Renvoie ({fileId, name, size}, None) ou (None, message)."""
+        name = filename or ''
+        extension = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+        shown = _safe_name(name, extension or 'pdf')
+        if not data:
+            return None, f"« {shown} » est vide."
+        if extension not in ALLOWED_EXTENSIONS:
+            return None, f"« {shown} » refusé : PDF, JPG ou PNG seulement."
+        if len(data) > MAX_UPLOAD:
+            return None, f"« {shown} » refusé : {_size_fr(len(data))}, 15 Mo maximum."
+        if not any(data.startswith(magic) for magic in ALLOWED_EXTENSIONS[extension]):
+            return None, f"« {shown} » refusé : le contenu n'est pas un vrai {extension.upper()}."
+        with self.files_lock:
+            if any(f['decision'] == decision_id and f['item'] == item_id
+                   and f['name'] == shown and f['size'] == len(data) for f in self.files.values()):
+                return None, f"« {shown} » est déjà déposé."
+        if not self.upload_dir or not os.path.isdir(self.upload_dir):
+            return None, "Aucun traitement en cours : fichier non enregistré."
+        file_id = uuid.uuid4().hex
+        folder = os.path.join(self.upload_dir, re.sub(r'[^A-Za-z0-9_-]', '_', decision_id), file_id)
+        os.makedirs(folder)
+        path = os.path.join(folder, shown)
+        with open(path, 'wb') as handle:
+            handle.write(data)
+        with self.files_lock:
+            self.files[file_id] = {'decision': decision_id, 'item': item_id, 'path': path,
+                                   'name': shown, 'size': len(data)}
+        return {'fileId': file_id, 'name': shown, 'size': len(data)}, None
+
+    def remove_file(self, file_id):
+        """« Retirer » : seulement tant que la décision du fichier attend sa réponse.
+        Après la validation, le script peut être en train de joindre ce fichier."""
+        pending = self.get_decision()
+        with self.files_lock:
+            meta = self.files.get(file_id)
+            if not meta or not pending or pending.get('id') != meta['decision']:
+                return False
+            del self.files[file_id]
+        shutil.rmtree(os.path.dirname(meta['path']), ignore_errors=True)
+        return True
+
     def start(self, auto_mode=False, month=None):
         """Démarre le script dans un thread séparé"""
         self.running = True
@@ -59,17 +162,20 @@ class ScriptManager:
             self.decision = None
             self.amazon = {}
             self.sources = {}
+        self.new_upload_dir()
         self.logs.put("▶ Script démarré...")
-        thread = threading.Thread(target=self._run, daemon=True)
+        thread = threading.Thread(target=self._run, args=(self.upload_dir,), daemon=True)
         thread.start()
     
-    def _run(self):
+    def _run(self, upload_dir=None):
         """Exécute le script dans le venv et capture la sortie"""
         try:
             venv_python = os.path.join(os.path.dirname(__file__), "qontoenv", "bin", "python3")
             script_path = os.path.join(os.path.dirname(__file__), "getTransactionAttachments.py")
             
             env = dict(os.environ, PYTHONUNBUFFERED="1")
+            if upload_dir:
+                env[decision.UPLOAD_DIR_ENV] = upload_dir
             self.process = subprocess.Popen(
                 # -u : sortie non tamponnée, sinon les logs et les statuts
                 # arrivent par blocs de plusieurs kilo-octets.
@@ -111,6 +217,10 @@ class ScriptManager:
             self.logs.put(f"✗ Erreur: {str(e)}")
             self._fail_unfinished(f"Erreur du lanceur : {e}")
             self.running = False
+        finally:
+            # Fin de traitement, arrêt compris : les fichiers déposés sont supprimés.
+            if upload_dir:
+                self.cleanup_uploads(upload_dir)
 
     def _consume(self, line):
         """Aiguille une ligne : statut, décision, ligne d'une source (Amazon, Free, Bouygues) ou log classique.
@@ -172,13 +282,13 @@ class ScriptManager:
         with self.statuses_lock:
             return dict(self.amazon)
 
-    def answer_decision(self, decision_id, answers):
-        """Renvoie au script les choix de la carte de décision Amazon."""
+    def answer_decision(self, decision_id, items, action=decision.CONTINUE):
+        """Renvoie au script la réponse à la carte de décision : action et choix par transaction."""
         with self.statuses_lock:
             if not self.decision or self.decision.get("id") != decision_id:
                 return False
             self.decision = None
-        self._write(decision.answer_line(decision_id, answers))
+        self._write(decision.answer_line(decision_id, items, action))
         return True
 
     def _write(self, text):
@@ -203,6 +313,7 @@ class ScriptManager:
                 self.process.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 self.process.kill()
+        self.cleanup_uploads()
     
     def send_answer(self, answer):
         """Envoie une réponse au stdin du processus"""
@@ -293,18 +404,69 @@ def api_answer():
 
 @app.route('/api/decision', methods=['POST'])
 def api_decision():
-    """Réponse à la carte « Décision Amazon » (spec 001)."""
+    """
+    Réponse à la carte « Justificatifs manquants » (specs 001 à 003) :
+    {id, action: continue|stop, items: {<transaction>: {choice, files: [fileId]}}}.
+    Un choix vide est permis : la transaction reste manquante.
+    """
     data = request.json or {}
     pending = manager.get_decision()
     if not pending or pending.get('id') != data.get('id'):
         return jsonify({'status': 'refused', 'error': 'Aucune décision en attente'}), 409
-    answers = data.get('answers') or {}
-    missing = [item for item in pending.get('items', [])
-               if answers.get(item['id']) not in item.get('choices', [])]
-    if missing:
-        return jsonify({'status': 'refused', 'missing': [item['id'] for item in missing]}), 400
-    manager.answer_decision(pending['id'], answers)
+    action = data.get('action', decision.CONTINUE)
+    if action not in (decision.CONTINUE, decision.STOP):
+        return jsonify({'status': 'refused', 'error': 'Action inconnue'}), 400
+    given = data.get('items') if isinstance(data.get('items'), dict) else {}
+    answers, invalid = {}, []
+    for item in pending.get('items', []):
+        entry = given.get(item['id'])
+        entry = entry if isinstance(entry, dict) else {}
+        choice = entry.get('choice')
+        ids = entry.get('files') if isinstance(entry.get('files'), list) else []
+        # Identifiants texte seulement, sans doublon : un fichier n'est joint qu'une fois.
+        ids = list(dict.fromkeys(file_id for file_id in ids if isinstance(file_id, str)))
+        paths = []
+        with manager.files_lock:
+            for file_id in ids:
+                meta = manager.files.get(file_id)
+                if meta and meta['decision'] == pending['id'] and meta['item'] == item['id']:
+                    paths.append(meta['path'])
+                else:
+                    invalid.append(item['id'])
+        if choice is not None and choice not in item.get('choices', []):
+            invalid.append(item['id'])
+        answers[item['id']] = {'choice': choice, 'files': paths}
+    if invalid:
+        return jsonify({'status': 'refused', 'error': 'Réponse refusée : choix ou fichier inconnu.',
+                        'missing': sorted(set(invalid))}), 400
+    manager.answer_decision(pending['id'], answers, action)
     return jsonify({'status': 'answered'})
+
+
+@app.route('/api/decision/file', methods=['POST'])
+def api_decision_file():
+    """Fichier déposé sur une transaction (spec 003) : contrôlé et rangé, rien n'est envoyé à Qonto."""
+    pending = manager.get_decision()
+    decision_id, item_id = request.form.get('decision'), request.form.get('transaction')
+    if not pending or pending.get('id') != decision_id:
+        return jsonify({'error': 'Aucune décision en attente'}), 409
+    if item_id not in [item['id'] for item in pending.get('items', [])]:
+        return jsonify({'error': 'Transaction inconnue'}), 400
+    upload = request.files.get('file')
+    if upload is None:
+        return jsonify({'error': 'Aucun fichier reçu'}), 400
+    result, error = manager.add_file(decision_id, item_id, upload.filename, upload.read())
+    if error:
+        return jsonify({'error': error}), 400
+    return jsonify(result)
+
+
+@app.route('/api/decision/file/<file_id>', methods=['DELETE'])
+def api_decision_file_delete(file_id):
+    """« Retirer » : supprime un fichier déposé."""
+    if not manager.remove_file(file_id):
+        return jsonify({'error': 'Fichier inconnu'}), 404
+    return jsonify({'status': 'removed'})
 
 
 @app.route('/api/logs', methods=['GET'])

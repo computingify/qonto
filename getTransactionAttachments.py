@@ -6,6 +6,7 @@ import json
 import qonto
 import amazon
 import telecom
+import sources
 import sys
 import extInfoAccess
 import status
@@ -21,6 +22,8 @@ class Society(str, Enum):
     ADN_DEV = "adn-dev"
     ADN_GROUP = "adn-group"
     SOLIO = "solio"
+
+SOCIETY_NAMES = {Society.ADN_DEV: "ADN-Dev", Society.ADN_GROUP: "ADN-Group", Society.SOLIO: "Solio"}
 
 def getLastMonthDate(months_ago=1):
     # Get the current date and time
@@ -172,7 +175,18 @@ def processSociety(society, lastMonth, interactive):
         else:
             print("No file matching 'pdf_*.pdf' found to rename.")
 
-    report.absorb(qontoClient.run())
+    try:
+        report.absorb(qontoClient.run())
+    except sources.StopRequested as stop:
+        # « Arrêter ici » (spec 003) : pas de zip pour cette société.
+        report.absorb(qontoClient.report)
+        shutil.rmtree(dirName, ignore_errors=True)
+        detail = "il manque : " + ", ".join(stop.missing) if stop.missing else ""
+        if stop.files_joined:
+            detail += f"{' ' if detail else ''}({stop.files_joined} fichier(s) joint(s) sur Qonto avant l'arrêt)"
+        report.error("Arrêté à ta demande", detail)
+        stop.report = report
+        raise
 
     if interactive:
         user_input = input("Do you want to Print all invoice ? (y/N): ").strip().lower()
@@ -283,10 +297,23 @@ def main(argv):
 
         # Handle all society
         reports = []
+        stoppedOn = None
         for society in Society:
+            if stoppedOn:
+                # « Arrêter ici » : les sociétés suivantes ne sont pas traitées.
+                report = status.Report(society)
+                report.error(f"Non traitée : arrêt demandé sur {SOCIETY_NAMES[stoppedOn]}")
+                report.emit()
+                reports.append(report)
+                continue
             print(f'>>>>>>>>>>>> START PROCESS for {society} <<<<<<<<<<<<')
             try:
                 report = processSociety(society, lastMonth, interactive)
+            except sources.StopRequested as stop:
+                stoppedOn = society
+                report = stop.report or status.Report(society)
+                if not stop.report:
+                    report.error(stop.message())
             except Exception as e:
                 report = status.Report(society)
                 report.error(
