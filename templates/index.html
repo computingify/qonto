@@ -971,7 +971,15 @@
             await fetch('/api/decision/file/' + file.fileId, { method: 'DELETE' }).catch(() => {});
         }
 
-        async function addFiles(item, files) {
+        // Un dépôt (un ou plusieurs fichiers) = une promesse attendue par la validation.
+        function addFiles(item, files) {
+            const sending = sendFiles(item, files);
+            uploading.push(sending);
+            sending.finally(() => { uploading = uploading.filter(p => p !== sending); });
+            return sending;
+        }
+
+        async function sendFiles(item, files) {
             const c = choices[item.id];
             const decisionId = shownDecision;
             const refusals = [];
@@ -981,12 +989,9 @@
                 form.append('decision', decisionId);
                 form.append('transaction', item.id);
                 form.append('file', file, file.name);
-                const sending = fetch('/api/decision/file', { method: 'POST', body: form })
+                const { ok, data } = await fetch('/api/decision/file', { method: 'POST', body: form })
                     .then(async r => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
                     .catch(() => ({ ok: false, data: { error: `« ${file.name} » : envoi impossible.` } }));
-                uploading.push(sending);
-                const { ok, data } = await sending;
-                uploading = uploading.filter(p => p !== sending);
                 if (decisionId !== shownDecision) return;      // la carte a changé entre-temps
                 if (!ok) { refusals.push(data.error || `« ${file.name} » refusé.`); continue; }
                 c.files.push({ fileId: data.fileId, name: data.name, size: data.size });
@@ -1093,6 +1098,7 @@
             refreshFoot();
             const buttons = [document.getElementById('decideBtn'), document.getElementById('haltBtn')];
             buttons.forEach(b => b.setAttribute('aria-disabled', 'false'));
+            list.inert = false;
             document.getElementById('decisionCard').classList.remove('hidden');
             document.getElementById('decisionCard').scrollIntoView({ block: 'nearest' });
         }
@@ -1102,7 +1108,9 @@
             const buttons = [document.getElementById('decideBtn'), document.getElementById('haltBtn')];
             if (buttons[0].getAttribute('aria-disabled') === 'true') return;
             buttons.forEach(b => b.setAttribute('aria-disabled', 'true'));
-            await Promise.all(uploading);                     // un fichier en cours d'envoi est attendu
+            const list = document.getElementById('decisionList');
+            list.inert = true;                                // plus de dépôt ni de retrait pendant l'envoi
+            while (uploading.length) await Promise.all(uploading.slice());   // dépôts en cours attendus
             if (pendingId !== shownDecision) return;
             const items = {};
             decisionItems.forEach(item => {
@@ -1119,9 +1127,14 @@
             } else {
                 const data = result ? await result.json().catch(() => ({})) : {};
                 buttons.forEach(b => b.setAttribute('aria-disabled', 'false'));
+                list.inert = false;
                 document.getElementById('decisionRefuse').textContent = data.error || 'Réponse non transmise, réessaie.';
             }
         }
+
+        // Un fichier lâché hors d'une ligne ne doit pas remplacer l'application par le PDF.
+        document.addEventListener('dragover', e => { if (!e.target.closest || !e.target.closest('#decisionList .tx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+        document.addEventListener('drop', e => { if (!e.target.closest || !e.target.closest('#decisionList .tx')) e.preventDefault(); });
 
         document.getElementById('decideBtn').addEventListener('click', () => submitDecision('continue'));
         document.getElementById('haltBtn').addEventListener('click', () => submitDecision('stop'));

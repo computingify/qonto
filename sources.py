@@ -236,8 +236,8 @@ class Step:
                 self.files_joined += 1
                 self.uploaded.setdefault(transaction["id"], []).append(path)
                 justified = True
-        if choice == decision.RETRY and may_retry:
-            return True
+        if choice == decision.RETRY and may_retry and not justified:
+            return True                 # un fichier joint vaut justificatif : pas de nouvelle recherche
         if not justified:
             self.left_ids.add(transaction["id"])
             self.report.warning(f"Transaction {self.source} sans justificatif",
@@ -333,6 +333,8 @@ def run_steps(society, period, steps, ask=decision.ask):
             elif transaction["id"] in step.left_ids:
                 missing.append(missing_label(step, transaction))
         if stopping:
+            for step in steps:          # récap par source et hors période, même à l'arrêt
+                step.finish()
             raise StopRequested(getattr(society, "value", society), missing,
                                 sum(step.files_joined for step in steps))
         pending = []

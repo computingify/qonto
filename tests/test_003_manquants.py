@@ -198,6 +198,20 @@ class Validation(WithUploads):
         self.assertIn(("t", True), step.searches)
         self.assertEqual(step.left_ids, {"t"})
 
+    def test_reessayer_avec_un_fichier_joint_ne_relance_pas_la_recherche(self):
+        f = self.upload("facture.pdf")
+        step = self.step([tx("t", 17.99, "2026-11-09")])
+        self.run_steps([step], {"action": "continue", "items": {"t": {"choice": "retry", "files": [f]}}})
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.attached, [("t", "facture.pdf")])
+        self.assertEqual(step.left_ids, set())
+
+    def test_arreter_publie_quand_meme_le_recap_des_sources(self):
+        step = self.step([tx("t", 17.99, "2026-11-09")])
+        with mock.patch.object(step, "finish", wraps=step.finish) as finish, self.assertRaises(sources.StopRequested):
+            self.run_steps([step], {"action": "stop", "items": {}})
+        finish.assert_called_once()
+
     def test_arreter_joint_les_fichiers_puis_leve_larret_avec_la_liste(self):
         f = self.upload("facture.pdf")
         step = self.step([tx("a", 17.99, "2026-11-09"), tx("b", 42.5, "2026-11-12", "Amazon"),
@@ -289,6 +303,36 @@ class Depot(unittest.TestCase):
             "id": "d1", "items": {"b": {"files": [body["fileId"]]}, "a": {"files": ["inconnu"]}}})
         self.assertEqual(response.status_code, 400)
 
+    def test_retirer_refuse_apres_la_validation(self):
+        body = self.post("facture.pdf", PDF).get_json()
+        self.manager.decision = None                    # réponse envoyée : le script joint le fichier
+        self.assertEqual(self.client.delete("/api/decision/file/" + body["fileId"]).status_code, 404)
+        self.assertTrue(os.path.exists(self.manager.files[body["fileId"]]["path"]))
+
+    def test_identifiants_non_texte_ignores_et_doublons_joints_une_fois(self):
+        body = self.post("facture.pdf", PDF).get_json()
+        process = mock.Mock()
+        self.manager.process, self.manager.running = process, True
+        response = self.client.post("/api/decision", json={
+            "id": "d1", "items": {"a": {"files": [body["fileId"], body["fileId"], {"x": 1}]}}})
+        self.assertEqual(response.status_code, 200)
+        sent = json.loads(process.stdin.write.call_args[0][0].strip()[len(decision.ANSWER_PREFIX):])
+        self.assertEqual(len(sent["items"]["a"]["files"]), 1)
+
+    def test_nom_tres_long_raccourci_et_enregistre(self):
+        response = self.post("x" * 300 + ".pdf", PDF)
+        self.assertEqual(response.status_code, 200)
+        name = response.get_json()["name"]
+        self.assertTrue(name.endswith(".pdf"))
+        self.assertLessEqual(len(name.encode("utf-8")), 200)
+
+    def test_un_ancien_traitement_ne_supprime_pas_le_dossier_du_nouveau(self):
+        old = self.manager.upload_dir
+        new = self.manager.new_upload_dir()
+        self.manager.cleanup_uploads(old)               # fin tardive de l'ancien fil
+        self.assertTrue(os.path.isdir(new))
+        self.assertEqual(self.manager.upload_dir, new)
+
     def test_dossier_supprime_en_fin_de_traitement(self):
         directory = self.manager.upload_dir
         self.post("facture.pdf", PDF)
@@ -344,10 +388,22 @@ class Zip(WithUploads):
         client = self.client([self.qonto_transaction(["a1"])])
         client.uploaded = {"t1": [self.upload("a.pdf")]}
         with mock.patch.object(client, "getTransactionAttachment", return_value=("http://x", "pdf")), \
+                mock.patch.object(client, "attachmentNames", return_value=["a.pdf"]), \
                 mock.patch("requests.get", return_value=mock.Mock(content=PDF)), mock.patch("sys.stdout", io.StringIO()):
             client.receiveTransactionAttachment()
         self.assertEqual(len(os.listdir(os.path.join(self.work, "zip"))), 1)
         self.assertEqual(client.report.warnings, [])
+
+    def test_qonto_ne_montre_quune_partie_le_reste_est_copie_a_la_suite(self):
+        client = self.client([self.qonto_transaction(["a1"])])
+        client.uploaded = {"t1": [self.upload("a.pdf"), self.upload("b.pdf")]}
+        with mock.patch.object(client, "getTransactionAttachment", return_value=("http://x", "pdf")), \
+                mock.patch.object(client, "attachmentNames", return_value=["facture_trouvee.pdf", "a.pdf"]), \
+                mock.patch("requests.get", return_value=mock.Mock(content=PDF)), mock.patch("sys.stdout", io.StringIO()):
+            client.receiveTransactionAttachment()
+        names = sorted(os.listdir(os.path.join(self.work, "zip")))
+        self.assertEqual(len(names), 2)                 # 1 venu de Qonto + b.pdf copié, sans écrasement
+        self.assertTrue(any("pas encore visible sur Qonto" in w for w in client.report.warnings))
 
 
 # --- F3 : arrêt dans le script -----------------------------------------------

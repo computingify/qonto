@@ -49,7 +49,14 @@ def _safe_name(name, extension):
     """Nom d'origine sans chemin ni caractère de contrôle : jamais un chemin fourni par le client."""
     base = re.split(r'[\\/]', name or '')[-1]
     base = ''.join(c for c in base if c.isprintable()).strip().lstrip('.')
-    return base or f"justificatif.{extension}"
+    base = base or f"justificatif.{extension}"
+    # Un nom de plus de 255 octets est refusé par le système de fichiers : on le raccourcit.
+    stem, dot, ext = base.rpartition('.')
+    if not dot:
+        stem, ext = base, ''
+    while len((stem + dot + ext).encode('utf-8')) > 200 and stem:
+        stem = stem[:-1]
+    return (stem + dot + ext) if stem else f"justificatif.{extension}"
 
 
 def _describe(items):
@@ -93,10 +100,13 @@ class ScriptManager:
         self.upload_dir = tempfile.mkdtemp(prefix="qonto-uploads-")
         return self.upload_dir
 
-    def cleanup_uploads(self):
+    def cleanup_uploads(self, directory=None):
+        """Supprime le dossier d'uploads. Avec `directory`, seulement celui-là : un ancien
+        traitement qui finit après un redémarrage ne supprime pas le dossier du nouveau."""
         with self.files_lock:
-            self.files = {}
-            directory, self.upload_dir = self.upload_dir, None
+            if directory is None or directory == self.upload_dir:
+                self.files = {}
+                directory, self.upload_dir = self.upload_dir, None
         if directory:
             shutil.rmtree(directory, ignore_errors=True)
 
@@ -131,10 +141,14 @@ class ScriptManager:
         return {'fileId': file_id, 'name': shown, 'size': len(data)}, None
 
     def remove_file(self, file_id):
+        """« Retirer » : seulement tant que la décision du fichier attend sa réponse.
+        Après la validation, le script peut être en train de joindre ce fichier."""
+        pending = self.get_decision()
         with self.files_lock:
-            meta = self.files.pop(file_id, None)
-        if not meta:
-            return False
+            meta = self.files.get(file_id)
+            if not meta or not pending or pending.get('id') != meta['decision']:
+                return False
+            del self.files[file_id]
         shutil.rmtree(os.path.dirname(meta['path']), ignore_errors=True)
         return True
 
@@ -150,18 +164,18 @@ class ScriptManager:
             self.sources = {}
         self.new_upload_dir()
         self.logs.put("▶ Script démarré...")
-        thread = threading.Thread(target=self._run, daemon=True)
+        thread = threading.Thread(target=self._run, args=(self.upload_dir,), daemon=True)
         thread.start()
     
-    def _run(self):
+    def _run(self, upload_dir=None):
         """Exécute le script dans le venv et capture la sortie"""
         try:
             venv_python = os.path.join(os.path.dirname(__file__), "qontoenv", "bin", "python3")
             script_path = os.path.join(os.path.dirname(__file__), "getTransactionAttachments.py")
             
             env = dict(os.environ, PYTHONUNBUFFERED="1")
-            if self.upload_dir:
-                env[decision.UPLOAD_DIR_ENV] = self.upload_dir
+            if upload_dir:
+                env[decision.UPLOAD_DIR_ENV] = upload_dir
             self.process = subprocess.Popen(
                 # -u : sortie non tamponnée, sinon les logs et les statuts
                 # arrivent par blocs de plusieurs kilo-octets.
@@ -205,7 +219,8 @@ class ScriptManager:
             self.running = False
         finally:
             # Fin de traitement, arrêt compris : les fichiers déposés sont supprimés.
-            self.cleanup_uploads()
+            if upload_dir:
+                self.cleanup_uploads(upload_dir)
 
     def _consume(self, line):
         """Aiguille une ligne : statut, décision, ligne d'une source (Amazon, Free, Bouygues) ou log classique.
@@ -408,6 +423,8 @@ def api_decision():
         entry = entry if isinstance(entry, dict) else {}
         choice = entry.get('choice')
         ids = entry.get('files') if isinstance(entry.get('files'), list) else []
+        # Identifiants texte seulement, sans doublon : un fichier n'est joint qu'une fois.
+        ids = list(dict.fromkeys(file_id for file_id in ids if isinstance(file_id, str)))
         paths = []
         with manager.files_lock:
             for file_id in ids:

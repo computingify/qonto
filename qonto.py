@@ -138,9 +138,10 @@ class Qonto:
                         and transactionDate.month == Qonto.requestedDate.month
                     ):
                         # print("\t label: ", label, " | ref: ", ref, " | id: ", id)
+                        attachmentNbr = 0
+                        uploadedHere = transaction.get("id") in self.uploaded
                         if len(transaction["attachment_ids"]) != 0:
                             attachmentsIds = transaction["attachment_ids"]
-                            attachmentNbr = 0
                             for attachmentId in attachmentsIds:
                                 # print("Attachment id = ", attachmentId)
                                 try:
@@ -160,11 +161,12 @@ class Qonto:
                                 attachmentNbr += 1
                                 downloaded += 1
                                 print("\t\t", "==> Successful downloaded:", name)
-                        elif transaction.get("id") in self.uploaded:
-                            # Spec 003, F4 : Qonto ne renvoie pas encore le fichier joint
-                            # par l'utilisateur. On le copie tel quel dans le zip.
-                            attachmentNbr = 0
-                            for path in self.uploaded[transaction.get("id")]:
+                        if uploadedHere:
+                            # Spec 003, F4 : un fichier déposé par l'utilisateur que Qonto ne
+                            # renvoie pas encore (tout ou partie) est copié tel quel dans le zip.
+                            visible = self.attachmentNames(transaction) if transaction["attachment_ids"] else []
+                            late = [p for p in self.uploaded[transaction.get("id")] if os.path.basename(p) not in visible]
+                            for path in late:
                                 extension = os.path.splitext(path)[1].lstrip(".").lower() or "pdf"
                                 name = self.getFileName(label, id, date, attachmentNbr, extension, note)
                                 if not os.path.exists(Qonto.tmpDir):
@@ -173,11 +175,14 @@ class Qonto:
                                 attachmentNbr += 1
                                 downloaded += 1
                                 print("\t\t", "==> Copied from the uploaded file (not yet on Qonto):", name)
-                            self.report.warning(
-                                "Justificatif joint, pas encore visible sur Qonto",
-                                f'{label} — {transaction["amount"]} {transaction["currency"]} le {date.split("T")[0]}',
-                            )
-                        elif transaction.get("id") in self.leftIds:
+                            if late:
+                                self.report.warning(
+                                    "Justificatif joint, pas encore visible sur Qonto",
+                                    f'{label} — {transaction["amount"]} {transaction["currency"]} le {date.split("T")[0]}',
+                                )
+                        if transaction["attachment_ids"] or uploadedHere:
+                            continue
+                        if transaction.get("id") in self.leftIds:
                             # Déjà signalée par l'étape de sa source, avec son lien.
                             print(f"==> No Attachment ({self.leftIds[transaction.get('id')]}, laissée par l'utilisateur):", label, ref)
                         else:
@@ -339,6 +344,13 @@ class Qonto:
             response.json()["attachment"]["file_content_type"].split("/")[1],
         )
 
+
+    def attachmentNames(self, transaction):
+        """Noms des justificatifs visibles sur Qonto ; en cas d'échec, aucun (on copie par sécurité)."""
+        try:
+            return sources.attachment_names(Qonto.baseUrl, Qonto.genericHeaders, transaction)
+        except Exception:
+            return []
 
     def getFileName(self, label, ref, date, attachmentNbr, extension, note):
 
