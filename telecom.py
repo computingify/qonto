@@ -26,6 +26,8 @@ from sources import day, euros, normalize, same_amount
 PARIS = ZoneInfo("Europe/Paris")
 
 FREE_HOME = "https://subscribe.free.fr/login/"
+# Libellé du lien de téléchargement : « Télécharger », puis « Télécharger la facture » (décembre 2026).
+DOWNLOAD_LABEL_RE = re.compile(r"^\s*Télécharger(?: la facture)?\s*$")
 BOUYGUES_HOME = "https://www.bouyguestelecom.fr/mon-compte/mes-factures"
 
 FREE_REFERENCE_RE = re.compile(r"^Free HautDebit (\d+)$", re.IGNORECASE)
@@ -275,7 +277,7 @@ class BouyguesBrowser(chrome.SiteBrowser):
                 when = f" du {fr_date(issued)}" if issued else ""
                 raise IOError(f"Facture Bouygues{when} : la page Mes factures ne s'affiche pas")
         with page.expect_download(timeout=60000) as event:
-            row.get_by_text("Télécharger", exact=True).first.click()
+            row.get_by_text(DOWNLOAD_LABEL_RE).first.click()
         download = event.value
         path = os.path.join(folder, download.suggested_filename or f"Bouyguestelecom_Facture_{invoice_id}.pdf")
         download.save_as(path)

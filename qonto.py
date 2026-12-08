@@ -299,7 +299,14 @@ class Qonto:
             return
 
         def attach(transaction, path, name):
-            return self.addAttachment(transaction["id"], path, name, sources.normalize(transaction.get("label")))
+            done = self.addAttachment(transaction["id"], path, name, sources.normalize(transaction.get("label")))
+            if done:
+                # Qonto met parfois quelques secondes à montrer une pièce qu'on vient de joindre :
+                # le zip la copie alors depuis ce fichier (même filet que les fichiers déposés, spec 003).
+                joined = self.uploaded.setdefault(transaction["id"], [])
+                if path not in joined:
+                    joined.append(path)
+            return done
 
         def names_of(transaction):
             return sources.attachment_names(Qonto.baseUrl, Qonto.genericHeaders, transaction)
@@ -314,7 +321,8 @@ class Qonto:
         sources.run_steps(getattr(Qonto.society, "value", Qonto.society), sources.month_label(year, month), steps)
         for step in steps:
             for transactionId, paths in step.uploaded.items():
-                self.uploaded[transactionId] = self.uploaded.get(transactionId, []) + paths
+                joined = self.uploaded.setdefault(transactionId, [])
+                joined.extend(p for p in paths if p not in joined)
             for transactionId in step.left_ids:
                 self.leftIds[transactionId] = step.source
 

@@ -389,6 +389,24 @@ class Zip(WithUploads):
         self.assertTrue(any(n.endswith(".png") for n in names))
         self.assertTrue(any("Justificatif joint, pas encore visible sur Qonto" in w for w in client.report.warnings))
 
+    def test_facture_jointe_automatiquement_entre_dans_le_filet_du_zip(self):
+        """Bouygues 11/2026 : jointe par l'étape, pas encore renvoyée par Qonto au moment du zip."""
+        client = self.client([self.qonto_transaction([])])
+        invoice = self.upload("Bouyguestelecom_Facture_20261027.pdf")
+
+        def run_steps(_society, _period, steps):
+            self.assertTrue(steps[1].attach(self.qonto_transaction([]), invoice, os.path.basename(invoice)))
+            steps[1].attach(self.qonto_transaction([]), invoice, os.path.basename(invoice))
+        with mock.patch("sources.fetch_transactions", return_value=[]), \
+                mock.patch("sources.run_steps", run_steps), \
+                mock.patch.object(client, "addAttachment", return_value=True):
+            client.addSourceAttachments()
+        self.assertEqual(client.uploaded, {"t1": [invoice]})
+        with mock.patch("sys.stdout", io.StringIO()):
+            client.receiveTransactionAttachment()
+        self.assertEqual(len(os.listdir(os.path.join(self.work, "zip"))), 1)
+        self.assertFalse(any("ajouter à la main" in w for w in client.report.warnings))
+
     def test_fichier_deja_visible_sur_qonto_pas_de_copie_locale_ni_warning(self):
         client = self.client([self.qonto_transaction(["a1"])])
         client.uploaded = {"t1": [self.upload("a.pdf")]}
