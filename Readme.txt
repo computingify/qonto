@@ -32,7 +32,8 @@ Orange  : terminé, mais un point à vérifier
            justificatif à ajouter à la main sur Qonto…)
 Rouge   : échec — le zip est incomplet ou n'a pas été produit
           (relevé Qonto non récupéré, API injoignable, clé
-           invalide, relevé Bourse Direct absent, copie impossible…)
+           invalide, relevé Bourse Direct introuvable, illisible ou d'un autre
+           mois, mois pas encore publié, copie impossible…)
 
 Dès qu'une société est orange ou rouge, un encadré « Problèmes
 détectés » apparaît sous les pastilles et donne la cause exacte,
@@ -50,9 +51,25 @@ publié par Qonto, la société passe en ROUGE et le zip n'est pas
 produit. Il n'y a volontairement aucun repli sur ~/Downloads : le
 relevé vient de l'API ou ne vient pas.
 
-Seule exception : le relevé Bourse Direct d'ADN Group, qui n'est
-pas exposé par Qonto. Il reste à télécharger à la main dans
-~/Downloads (pdf_*.pdf).
+Bourse Direct (ADN Group, spec 007) : les deux relevés du mois sont
+téléchargés automatiquement, en TOUT PREMIER pour ADN Group (avant le
+relevé Qonto). Si la session Bourse Direct a expiré, la fenêtre Chrome
+s'ouvre sur la page de connexion dès le début : connecte-toi à la main,
+l'application reprend d'elle-même (aucun identifiant n'est stocké ; la
+session reste dans browser-profile/). Le reste du traitement se déroule
+ensuite sans intervention.
+Fichiers produits dans le zip :
+  - Relevé_de_compte_Bourse_Direct.pdf
+  - Relevé_de_titres_Bourse_Direct.pdf
+Chaque PDF est contrôlé (type de relevé, n° de compte, date du mois).
+Un relevé introuvable, illisible ou d'un autre mois met ADN Group en
+ROUGE avec le relevé en cause ; l'autre relevé, s'il est bon, est quand
+même enregistré. Le relevé du mois n'est publié qu'après la fin du mois :
+trop tôt, la cause est « pas encore disponible », il suffit de relancer.
+Plusieurs comptes chez Bourse Direct : renseigner "bourse-direct":
+{"account": "<n° de compte>"} dans confidential.json.
+Il n'y a plus aucun repli sur ~/Downloads : un pdf_*.pdf qui s'y trouve
+est ignoré et laissé en place.
 
 ----------------------------------------
   Mois à générer

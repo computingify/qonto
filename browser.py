@@ -99,6 +99,7 @@ class SiteBrowser:
 
     name = ""
     home_url = ""
+    hold_message = None     # message D-F4 propre au site ; par défaut celui de la spec 004
 
     def __init__(self, notify=print, session=None):
         self.notify = notify
@@ -166,7 +167,8 @@ class SiteBrowser:
             idle = idle + 1 if self._on_hold_page() else 0
             if idle >= 30 and not warned:   # 60 s
                 warned = True
-                self.notify(f"{self.name} : si tu es connecté, ouvre la page des factures dans la fenêtre Chrome, "
+                self.notify(self.hold_message or
+                            f"{self.name} : si tu es connecté, ouvre la page des factures dans la fenêtre Chrome, "
                             "l'application reprendra d'elle-même.")
 
     def open(self):

@@ -32,6 +32,14 @@ def getIban(society):
 def getDownloadDir():
     return os.path.expanduser(os.path.join(_get("paths", "downloads")))
 
+def getBourseDirectAccount():
+    """Numéro du compte Bourse Direct (clé bourse-direct.account), « » si absent."""
+    try:
+        with open(CONFIDENTIAL_FILE, 'r') as f:
+            return str(json.load(f)["bourse-direct"]["account"])
+    except Exception:
+        return ""
+
 def getTmpDir():
     return _get("paths", "tmp")
 
