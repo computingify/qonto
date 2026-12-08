@@ -515,6 +515,79 @@ class AnciensNoms(unittest.TestCase):
         self.assertIn("rel=\"next\"", scripts[0])
 
 
+class FakeResponse:
+    def __init__(self, body=b"", url="https://www.zoomalia.com/x", status=200, ctype=""):
+        self._body, self.url, self.status = body, url, status
+        self.ok = status < 400
+        self.headers = {"content-type": ctype} if ctype else {}
+
+    def body(self):
+        return self._body
+
+    def text(self):
+        raise AssertionError("response.text() ne doit plus servir")
+
+
+class FakeRequest:
+    def __init__(self, responses):
+        self.responses, self.urls = responses, []
+
+    def get(self, url, timeout=0):
+        self.urls.append(url)
+        value = self.responses.get(url)
+        if isinstance(value, Exception):
+            raise value
+        return value if value is not None else FakeResponse(status=404)
+
+
+def site_with(request):
+    session = type("Session", (), {"context": type("C", (), {"request": request})()})()
+    return zoomalia.ZoomaliaBrowser(notify=lambda *_: None, session=session)
+
+
+LOGO = "https://www.zoomalia.com//images/layout_responsive/img_logo_FR_black.png"
+
+
+class Decodage(unittest.TestCase):
+    def test_charset_de_l_entete_meta_et_repli_latin1(self):
+        text = "<p>Net à payer é</p>"
+        cases = ((text.encode("utf-8"), "text/html; charset=UTF-8"),
+                 (("<meta charset=\"utf-8\">" + text).encode("utf-8"), "text/html"),
+                 (("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-1\">" + text).encode("latin-1"), "text/html"),
+                 (text.encode("latin-1"), "text/html"))
+        for body, ctype in cases:
+            with self.subTest(ctype=ctype, body=body[:30]):
+                url = zoomalia.INVOICE_URL + "NO1"
+                html = site_with(FakeRequest({url: FakeResponse(body, url=url, ctype=ctype)})).invoice_html("NO1")
+                self.assertIn("Net à payer é", html)
+
+
+class ImagesIntegrees(unittest.TestCase):
+    PAGE = f'<html><head></head><body><img class="l" src="{LOGO}"><img src="/img/b.gif"><img src="data:image/png;base64,AA=="></body></html>'
+
+    def test_images_remplacees_par_des_data_uri(self):
+        url = zoomalia.INVOICE_URL + "NO1"
+        request = FakeRequest({
+            url: FakeResponse(self.PAGE.encode(), url=url, ctype="text/html; charset=utf-8"),
+            LOGO: FakeResponse(b"PNG", ctype="image/png"),
+            "https://www.zoomalia.com/img/b.gif": FakeResponse(b"GIF", ctype="image/gif")})
+        html = site_with(request).invoice_html("NO1")
+        self.assertIn('src="data:image/png;base64,UE5H"', html)
+        self.assertIn('src="data:image/gif;base64,R0lG"', html)
+        self.assertNotIn(LOGO, html)
+        self.assertIn('src="data:image/png;base64,AA=="', html)
+        self.assertEqual(sorted(request.urls), sorted([url, LOGO, "https://www.zoomalia.com/img/b.gif"]))
+
+    def test_telechargement_en_echec_image_laissee(self):
+        url = zoomalia.INVOICE_URL + "NO1"
+        request = FakeRequest({url: FakeResponse(self.PAGE.encode(), url=url, ctype="text/html; charset=utf-8"),
+                               LOGO: IOError("réseau"),
+                               "https://www.zoomalia.com/img/b.gif": FakeResponse(status=404)})
+        html = site_with(request).invoice_html("NO1")
+        self.assertIn(f'src="{LOGO}"', html)
+        self.assertIn('src="/img/b.gif"', html)
+
+
 # --- Z-F5 : connexion ---------------------------------------------------------------
 
 class Page:

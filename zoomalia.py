@@ -10,9 +10,12 @@ proposée de l'autre (Z1), d'après les noms des pièces (`Zoomalia_<n° de fact
 `Facture_n_<n° de commande>…`).
 """
 
+import base64
+import mimetypes
 import os
 import re
 from datetime import date, datetime, timedelta
+from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
@@ -173,6 +176,19 @@ def render_pdf(html, dest):
         browser.close()
 
 
+def decode_body(body, content_type=""):
+    """Octets de la page → texte, selon le charset de l'en-tête, sinon du `<meta charset>`, sinon latin-1."""
+    found = re.search(r"charset\s*=\s*[\"']?([\w.:-]+)", content_type or "", re.IGNORECASE) \
+        or re.search(rb"<meta[^>]+charset\s*=\s*[\"']?([\w.:-]+)", body[:4096], re.IGNORECASE)
+    charset = found.group(1) if found else "latin-1"
+    if isinstance(charset, bytes):
+        charset = charset.decode("ascii", "replace")
+    try:
+        return body.decode(charset, errors="replace")
+    except LookupError:
+        return body.decode("latin-1")
+
+
 def amount_in(text, net):
     """Le montant (« 1234,56 », « 1 234,56 », espace insécable ou fine) figure-t-il dans le texte du PDF ?"""
     integer, cents = f"{net:.2f}".split(".")
@@ -270,7 +286,37 @@ class ZoomaliaBrowser(chrome.SiteBrowser):
                 raise IOError("Zoomalia refuse l'accès automatique")
             if not response.ok:
                 raise IOError(f"facture {order} illisible ({response.status})")
-            return response.text()
+            return self.embed_images(decode_body(response.body(), (response.headers or {}).get("content-type", "")))
+
+    def embed_images(self, html):
+        """
+        Le Chrome qui rend le PDF n'a pas la session : chaque `<img src>` est lu ici (session) et
+        remplacé par une URL `data:`. Une image qui ne se télécharge pas est laissée telle quelle.
+        """
+        fetched = {}
+
+        def data_uri(src):
+            if src not in fetched:
+                fetched[src] = None
+                try:
+                    url = urljoin(BASE_URL, unescape(src))
+                    response = self.context.request.get(url, timeout=30000)
+                    if response.ok:
+                        kind = ((response.headers or {}).get("content-type") or "").split(";")[0].strip() \
+                            or mimetypes.guess_type(urlparse(url).path)[0] or "application/octet-stream"
+                        fetched[src] = f"data:{kind};base64," + base64.b64encode(response.body()).decode("ascii")
+                except Exception as e:
+                    print(f"Zoomalia : image {src} non intégrée à la facture ({type(e).__name__}: {e})")
+            return fetched[src]
+
+        def replace(match):
+            src = match.group(3)
+            if src.lower().startswith("data:"):
+                return match.group(0)
+            uri = data_uri(src)
+            return f"{match.group(1)}{match.group(2)}{uri}{match.group(2)}" if uri else match.group(0)
+
+        return re.sub(r"(<img\b[^>]*?\bsrc\s*=\s*)([\"'])(.*?)\2", replace, html, flags=re.IGNORECASE | re.DOTALL)
 
 
 # --- Étape ---------------------------------------------------------------------
