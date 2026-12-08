@@ -39,6 +39,17 @@ STATEMENTS = {
 }
 
 
+def decode(response):
+    """Texte d'une réponse dans le jeu de caractères qu'elle annonce (ISO-8859-15 chez Bourse Direct), sans jamais lever."""
+    kind = (response.headers or {}).get("content-type", "")
+    match = re.search(r"charset=([\w-]+)", kind, re.I)
+    charset = match.group(1) if match else "utf-8"
+    try:
+        return response.body().decode(charset, errors="replace")
+    except LookupError:
+        return response.body().decode("utf-8", errors="replace")
+
+
 # --- Lecture de la page « Relevés » (fonctions pures) -------------------------
 
 def _select_options(page, name):
@@ -130,7 +141,7 @@ def check_pdf_text(text, kind, account, dt):
         return f"« {spec['marker']} » absent"
     if account and account.upper() not in flat:
         return f"compte {account} absent"
-    if f"LE {fr_dt(dt)}" not in flat:
+    if not re.search(rf"\bLE {re.escape(fr_dt(dt))}\b", flat):
         return f"« Le {fr_dt(dt)} » absent"
     return None
 
@@ -146,6 +157,8 @@ class BourseDirectBrowser(chrome.SiteBrowser):
 
     name = "Bourse Direct"
     home_url = LOGIN_URL
+    hold_message = ("Bourse Direct : termine la connexion dans la fenêtre Chrome ; "
+                    "l'application la détecte d'elle-même, quelle que soit la page affichée.")
 
     def __init__(self, notify=print, session=None, clock=time.monotonic):
         super().__init__(notify, session)
@@ -154,7 +167,7 @@ class BourseDirectBrowser(chrome.SiteBrowser):
 
     def _fetch(self, url):
         response = self.context.request.get(url, timeout=60000)
-        return response.status, response.text()
+        return response.status, decode(response)
 
     def _logged_in(self):
         now = self.clock()
@@ -184,7 +197,7 @@ class BourseDirectBrowser(chrome.SiteBrowser):
 
     def post_month(self, nc, value):
         response = self.context.request.post(RELEVES_URL + "?", form={"nc": nc, "RlvCombo": value}, timeout=60000)
-        return response.text()
+        return decode(response)
 
     def download_pdf(self, url):
         """(octets, cause) : la réponse doit être un PDF."""
@@ -257,8 +270,12 @@ def fetch_statements(browser, dir_name, when, report, wanted_account=None):
             if problem:
                 report.error(f"{name} Bourse Direct illisible ou d'un autre mois", problem)
                 continue
-            os.makedirs(dir_name, exist_ok=True)
-            shutil.move(path, os.path.join(dir_name, spec["file"]))
+            try:
+                os.makedirs(dir_name, exist_ok=True)
+                shutil.move(path, os.path.join(dir_name, spec["file"]))
+            except OSError as error:
+                report.error(f"{name} Bourse Direct non enregistré", f"{type(error).__name__}: {error}")
+                continue
         saved[kind] = dt
         print(f"Statement {name.lower()} Bourse Direct saved: {spec['file']}")
     return saved

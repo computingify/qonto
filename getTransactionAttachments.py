@@ -13,11 +13,9 @@ import extInfoAccess
 import status
 import subprocess
 import traceback
-from pathlib import Path
 import printElement
 from datetime import datetime, date, timedelta
 from dateutil.relativedelta import relativedelta
-import webbrowser
 
 class Society(str, Enum):
     ADN_DEV = "adn-dev"

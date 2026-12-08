@@ -1,5 +1,6 @@
 """Spec 007 — relevés Bourse Direct. Page, contexte, requêtes et pdf_text simulés (aucun réseau)."""
 
+import contextlib
 import io
 import os
 import shutil
@@ -259,7 +260,8 @@ class Connexion(Base):
         browser.notify = notes.append
         browser._page = page
         browser._wait_login()
-        self.assertEqual(sum("ouvre la page des factures" in n for n in notes), 1)
+        self.assertEqual(sum(n == bd.BourseDirectBrowser.hold_message for n in notes), 1)
+        self.assertFalse(any("page des factures" in n for n in notes))
 
     def test_reponse_en_erreur_n_est_pas_connecte(self):
         browser, page, session, request = self.browser({bd.RELEVES_URL: Response(GET, status=302)})
@@ -287,6 +289,22 @@ class Telechargement(Base):
         self.assertEqual(saved, {"compte": "20261130", "titres": "20261130"})
         self.assertEqual(bd.summary_line(saved),
                          "Bourse Direct : relevé de compte du 30/11/2026, relevé de titres du 30/11/2026")
+
+    def test_page_en_iso_8859_15_lue_sans_erreur(self):
+        request = self.request()
+        page = releves(GET)
+        raw = page.body().replace(b"</form>", "Relevés à télécharger</form>".encode("iso-8859-15"), 1)
+        request.routes[bd.RELEVES_URL] = Response(status=200, body=raw, content_type="text/html; charset=ISO-8859-15")
+        saved, report = self.run_fetch(request, texts=self.good_texts())
+        self.assertEqual(report.errors, [])
+        self.assertEqual(saved, {"compte": "20261130", "titres": "20261130"})
+
+    def test_ecriture_impossible_rouge_sans_interrompre(self):
+        with mock.patch("shutil.move", side_effect=OSError("disque plein")):
+            saved, report = self.run_fetch(self.request(), texts=self.good_texts())
+        self.assertEqual(saved, {})
+        self.assertEqual(len(report.errors), 2)
+        self.assertIn("non enregistré", report.errors[0])
 
     def test_post_avec_nc_et_rlvcombo_lus(self):
         request = self.request()
@@ -336,6 +354,11 @@ class Telechargement(Base):
         request.routes[bd.pdf_url("compte", "1", "20261130")] = Response(status=403, content_type="text/html")
         saved, report = self.run_fetch(request, texts=self.good_texts())
         self.assertIn("403", report.errors[0])
+
+    def test_date_precedee_d_un_mot_en_le_refusee(self):
+        text = "RELEVE DE COMPTE " + ACCOUNT + " DISPONIBLE 30/11/2026"
+        self.assertEqual(bd.check_pdf_text(text, "compte", ACCOUNT, "20261130"), "« Le 30/11/2026 » absent")
+        self.assertIsNone(bd.check_pdf_text("RELEVE DE COMPTE " + ACCOUNT + " Le 30/11/2026", "compte", ACCOUNT, "20261130"))
 
     def test_texte_sans_la_date_rouge(self):
         texts = self.good_texts()
@@ -393,7 +416,7 @@ class Telechargement(Base):
 class Etape(Base):
     """B-F1 / B-F5 : place de l'étape dans processSociety, aucun repli sur ~/Downloads."""
 
-    def process(self, society, calls, downloads=None):
+    def process(self, society, calls, downloads=None, real_step=False):
         class Fake:
             report = status.Report(society)
 
@@ -410,9 +433,14 @@ class Etape(Base):
         cwd = os.getcwd()
         os.chdir(self.tmp)
         self.addCleanup(os.chdir, cwd)
-        with mock.patch.object(gta, "buildQonto", return_value=Fake()), \
-                mock.patch.object(gta.boursedirect, "download_statements", side_effect=step), \
-                mock.patch("sys.stdout", io.StringIO()):
+        patches = [mock.patch.object(gta, "buildQonto", return_value=Fake()), mock.patch("sys.stdout", io.StringIO())]
+        if not real_step:
+            patches.append(mock.patch.object(gta.boursedirect, "download_statements", side_effect=step))
+        if downloads:
+            patches.append(mock.patch("extInfoAccess.getDownloadDir", return_value=downloads))
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
             return gta.processSociety(society, NOV, False)
 
     def test_adn_group_l_etape_tourne_avant_le_releve_qonto(self):
@@ -427,9 +455,9 @@ class Etape(Base):
             self.assertNotIn("bourse", calls)
 
     def test_adn_dev_n_ouvre_aucun_navigateur(self):
-        with mock.patch.object(bd.BourseDirectBrowser, "open") as opened:
-            self.process(gta.Society.ADN_DEV, [])
-        opened.assert_not_called()
+        with mock.patch.object(bd, "BourseDirectBrowser") as browser_class:
+            self.process(gta.Society.ADN_DEV, [], real_step=True)
+        browser_class.assert_not_called()
 
     def test_telechargement_en_echec_pdf_de_downloads_ignore(self):
         downloads = os.path.join(self.tmp, "Downloads")
@@ -437,16 +465,16 @@ class Etape(Base):
         stray = os.path.join(downloads, "pdf_123.pdf")
         with open(stray, "wb") as handle:
             handle.write(PDF)
-        report = status.Report("adn-group")
         browser = mock.Mock()
         browser.open.return_value = None
         browser._fetch.side_effect = OSError("réseau")
-        with mock.patch("extInfoAccess.getDownloadDir", return_value=downloads), \
-                mock.patch("sys.stdout", io.StringIO()):
-            bd.download_statements(self.out, NOV, report, browser=browser)
-        self.assertEqual(report.level, status.Level.ERROR)
+        with mock.patch.object(bd, "BourseDirectBrowser", return_value=browser):
+            report = self.process(gta.Society.ADN_GROUP, [], downloads=downloads, real_step=True)
+        self.assertIn("Bourse Direct injoignable", " ".join(report.errors))
         self.assertTrue(os.path.exists(stray))
-        self.assertFalse(os.path.exists(self.out))
+        dir_name = os.path.join(self.tmp, NOV.strftime("%Y_%m_") + "adn-group")
+        self.assertFalse(os.path.exists(os.path.join(dir_name, "pdf_123.pdf")))
+        self.assertFalse(os.path.exists(os.path.join(dir_name, "Relevé_de_compte_Bourse_Direct.pdf")))
 
     def test_manage_statement_supprime(self):
         self.assertFalse(hasattr(gta, "manageStatement"))
