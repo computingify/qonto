@@ -835,7 +835,7 @@
         }
 
         // --- Une ligne par source (Amazon, Bouygues, Free) et par société ---
-        const SOURCES = ['Amazon', 'Bouygues', 'Free'];
+        const SOURCES = ['Amazon', 'Bouygues', 'Free', 'Zoomalia'];
         function renderSources(sources, amazon) {
             // Ancien format (Amazon seul) si le lanceur ne donne pas encore `sources`.
             if (!sources) sources = Object.fromEntries(Object.entries(amazon).map(([s, t]) => [s, { Amazon: t }]));

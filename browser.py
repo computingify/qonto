@@ -32,11 +32,16 @@ class ChromeSession:
         self._context = None
         self._pages = {}
 
-    def _launch(self, headless):
+    def playwright(self):
+        """Le moteur Playwright de la session (un seul par processus : l'API synchrone n'en admet pas deux)."""
         from playwright.sync_api import sync_playwright
         if self._playwright is None:
             migrate_profile(self.profile)
             self._playwright = sync_playwright().start()
+        return self._playwright
+
+    def _launch(self, headless):
+        self.playwright()
         if self._context is not None:
             self._context.close()
         self._context = self._playwright.chromium.launch_persistent_context(
