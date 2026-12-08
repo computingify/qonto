@@ -45,7 +45,11 @@ class ChromeSession:
         if self._context is not None:
             self._context.close()
         self._context = self._playwright.chromium.launch_persistent_context(
-            self.profile, channel="chrome", headless=headless, accept_downloads=True)
+            self.profile, channel="chrome", headless=headless, accept_downloads=True,
+            # Choix d'Adrien (08/12/2026) : sans ces marqueurs, Chrome ne s'annonce plus comme
+            # piloté ; le contrôle Cloudflare de Zoomalia (spec 006) refusait sinon l'accès.
+            ignore_default_args=["--enable-automation"],
+            args=["--disable-blink-features=AutomationControlled"])
         self._pages = {}
         self.headless = headless
 
