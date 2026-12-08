@@ -32,11 +32,21 @@ NEAR_DISTANCE = 3           # « à 3 jours au plus » : seule candidate proche 
 MAX_PAGES = 30              # garde-fou de la pagination
 
 NEW_NAME_RE = re.compile(r"^Zoomalia_(FA\d+)", re.IGNORECASE)
-OLD_NAME_RE = re.compile(r"^Facture_n_?°?\s*([A-Z]{2}\d{6,})", re.IGNORECASE)
+OLD_NAME_RE = re.compile(r"^Facture[ _]+n[ _]*°?[ _]*([A-Z]{2}\d{6,})", re.IGNORECASE)
 
 DATE_RE = re.compile(r"(\d{2})/(\d{2})/(\d{4})")
 AMOUNT_RE = re.compile(r"^-?[\d  .]*\d,\d{2}\s*€?$")
 CHALLENGE_TITLES = ("just a moment", "un instant", "attention required", "checking your browser")
+
+
+SOCIETIES = ("adn-dev", "solio")        # les deux sociétés qui partagent le compte Zoomalia
+
+
+def other_societies(society):
+    """L'autre société du compte Zoomalia ; aucune pour une société qui n'en fait pas partie."""
+    if society not in SOCIETIES:
+        return []
+    return [s for s in SOCIETIES if s != society]
 
 
 # --- Lecture de la facture HTML (fonction pure) ---------------------------------
@@ -214,9 +224,8 @@ class ZoomaliaBrowser(chrome.SiteBrowser):
         return self._page.evaluate("""() => {
             const here = location.href;
             const links = [...document.querySelectorAll('a[href]')];
-            const next = links.find(a => a.matches('a[rel="next"], .pagination .next a, a.next, li.next a'))
-                || links.find(a => /suivant|next|»|›/i.test((a.textContent || '') + ' ' + (a.getAttribute('aria-label') || '')
-                        + ' ' + (a.title || '')) && a.closest('.pagination, nav, .pager, .paging'));
+            const next = links.find(a => a.matches('a[rel="next"], .pagination .next a, a.next, li.next a')
+                || (a.closest('.pagination') && /suivant|next/i.test((a.textContent || '') + ' ' + (a.getAttribute('aria-label') || '') + ' ' + (a.title || ''))));
             return next && next.href && next.href !== here && !next.href.endsWith('#') ? next.href : null;
         }""")
 
@@ -280,6 +289,7 @@ class ZoomaliaStep(telecom.TelecomStep):
         self._names = {}                # {id de transaction: noms}, un appel Qonto par transaction
         self._claimed = set()           # commandes jointes pendant ce traitement
         self._others = None
+        self._others_error = None
         self.names_of = self._cached_names(self.names_of)
 
     # -- Noms des pièces déjà jointes
@@ -294,15 +304,30 @@ class ZoomaliaStep(telecom.TelecomStep):
     def attached(self):
         """[(repère, [noms])] des transactions Zoomalia justifiées de cette société (toutes périodes)."""
         result = []
+        if not self._has_work():
+            return result
         for transaction in self.transactions:
             if self.belongs(transaction) and transaction.get("attachment_ids"):
                 result.append((f"{euros(transaction['amount'])} le {day(transaction)}",
                                self.names_of(transaction), transaction["id"]))
         return result
 
+    def _has_work(self):
+        """Rien à traiter ni à contrôler : on n'interroge pas Qonto pour rien."""
+        return bool(self.inside or self.in_period_justified())
+
     def others(self):
+        """Pièces de l'autre société (un seul appel, échec compris)."""
+        if self._others_error is not None:
+            raise self._others_error
         if self._others is None:
-            self._others = self._other_names()
+            if not self._has_work():
+                return []
+            try:
+                self._others = self._other_names()
+            except Exception as e:
+                self._others_error = e
+                raise
         return self._others
 
     def used(self):
@@ -402,29 +427,6 @@ class ZoomaliaStep(telecom.TelecomStep):
         return f"{ORDERS_URL} (facture {invoice['invoice']})" if invoice else ORDERS_URL
 
     # -- Contrôle des justificatifs déjà joints (Z-F6)
-
-    def check_existing(self):
-        self._map_names()
-        super().check_existing()
-
-    def _map_names(self):
-        """
-        Une même facture peut porter l'ancien nom (n° de commande) sur une transaction et le nouveau
-        (n° de facture) sur une autre : on lit alors les factures pour relier les deux numéros.
-        """
-        try:
-            everything = [n for _, n, _ in self.attached()] + [n for _, n in self.others()]
-            keys = {k for names in everything for k in map(name_key, names) if k}
-            known = {i["invoice"] for i in self._read.values()}
-            if not any(k[0] == "CMD" for k in keys) or all(k[1] in known for k in keys if k[0] == "FA"):
-                return
-            if not any(k[0] == "FA" for k in keys):
-                return
-            oldest = min(self.debit(t) for t in self.in_period_justified()) if self.in_period_justified() else None
-            if oldest:
-                self.read_until(oldest - timedelta(days=MAX_DISTANCE))
-        except Exception as e:  # site injoignable : le contrôle se limite aux noms identiques
-            print(f"Contrôle Zoomalia : correspondance facture/commande impossible ({type(e).__name__}: {e})")
 
     def problem(self, transaction, names):
         duplicate = super().problem(transaction, names)

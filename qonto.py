@@ -315,9 +315,7 @@ class Qonto:
         def other_zoomalia_names():
             """Pièces des transactions Zoomalia de l'autre société (un seul compte Zoomalia, spec 006 Z1)."""
             found = []
-            for other in ("adn-dev", "solio"):
-                if other == getattr(Qonto.society, "value", Qonto.society):
-                    continue
+            for other in zoomalia.other_societies(getattr(Qonto.society, "value", Qonto.society)):
                 headers = {"Authorization": f'{extInfoAccess.getOrganisation(other)}:{extInfoAccess.getSecretKey(other)}'}
                 for transaction in sources.fetch_transactions(Qonto.baseUrl, headers, since):
                     if "ZOOMALIA" in sources.issuer(transaction) and transaction.get("attachment_ids"):

@@ -364,12 +364,26 @@ class F6Controle(Base):
         self.assertEqual(step.checked_bad, 2)
         self.assertTrue(any("Justificatif Zoomalia à corriger" in w for w in self.report.warnings))
 
-    def test_correspondance_lue_sur_le_site_quand_elle_manque(self):
+    def test_correspondance_inconnue_jamais_lue_sur_le_site(self):
+        # Adapté (point 1) : ce test validait la lecture du site par le contrôle Z-F6 ; il n'ouvre plus
+        # jamais le site, et sans correspondance facture/commande connue les deux noms ne sont pas comparés.
         transactions = [tx("a", 173.94, "2026-11-14", attachments=["x"]),
                         tx("b", 173.94, "2026-11-15", attachments=["y"])]
         names = {"a": ["Facture_n_NO2649040989.pdf"], "b": ["Zoomalia_FA26111449040989.pdf"]}
         step = self.check(transactions, names)
-        self.assertEqual(step.checked_bad, 2)
+        self.assertEqual((step.checked_ok, step.checked_bad), (2, 0))
+        self.assertEqual(self.reads, [])
+
+    def test_controle_n_ouvre_jamais_le_site(self):
+        transactions = [tx("a", 173.94, "2026-11-14", attachments=["x"]),
+                        tx("b", 173.94, "2026-11-15", attachments=["y"])]
+        step = self.step(transactions, NOV, names={"a": ["Facture_n_NO2649040989.pdf"],
+                                                   "b": ["Zoomalia_FA26111449040989.pdf"]})
+        step._orders_source = mock.Mock(side_effect=AssertionError("site ouvert"))
+        step._html_source = mock.Mock(side_effect=AssertionError("site ouvert"))
+        self.run_steps([step])
+        step._orders_source.assert_not_called()
+        step._html_source.assert_not_called()
 
     def test_meme_nom_sur_deux_transactions(self):
         transactions = [tx("a", 173.94, "2026-11-14", attachments=["x"]),
@@ -389,6 +403,57 @@ class F6Controle(Base):
                         tx("b", 60.0, "2026-11-15", attachments=["y"])]
         step = self.check(transactions, {"a": ["Zoomalia_FA1.pdf"], "b": ["Facture_n_NO2.pdf"]})
         self.assertEqual((step.checked_ok, step.checked_bad), (2, 0))
+
+
+class QontoEconome(Base):
+    def counted(self, transactions, names=None):
+        calls = {"others": 0, "names": 0}
+
+        def other_names():
+            calls["others"] += 1
+            raise IOError("Qonto injoignable")
+
+        def names_of(t):
+            calls["names"] += 1
+            return (names or {}).get(t["id"], [])
+        step = self.step(transactions, NOV)
+        step._other_names = other_names
+        step.names_of = step._cached_names(names_of)
+        return step, calls
+
+    def test_rien_a_traiter_aucun_appel_qonto(self):
+        step, calls = self.counted([tx("o", 60.0, "2026-10-06"), tx("x", 9.0, "2026-11-14", label="AMAZON")])
+        self.run_steps([step])
+        self.assertEqual(calls, {"others": 0, "names": 0})
+
+    def test_echec_de_others_memorise_un_seul_appel(self):
+        step, calls = self.counted([tx("d", 173.94, "2026-11-14")])
+        step.inside = list(step.transactions)
+        for _ in range(3):
+            with self.assertRaises(IOError):
+                step.others()
+        self.assertEqual(calls["others"], 1)
+
+    def test_autre_societe_que_adn_dev_et_solio_aucune_lecture(self):
+        self.assertEqual(zoomalia.other_societies("autre"), [])
+        self.assertEqual(zoomalia.other_societies("adn-dev"), ["solio"])
+        self.assertEqual(zoomalia.other_societies("solio"), ["adn-dev"])
+
+
+class AnciensNoms(unittest.TestCase):
+    def test_variantes_de_l_ancien_nom(self):
+        for name in ("Facture_n_NO2649040989.pdf", "Facture n°NO2649040989.pdf", "Facture n_NO2649040989.pdf",
+                     "Facture_n°NO2649040989.pdf", "Facture n° NO2649040989.pdf"):
+            self.assertEqual(zoomalia.name_key(name), ("CMD", "NO2649040989"), name)
+        self.assertIsNone(zoomalia.name_key("Facture_NO2649040989.pdf"))
+
+    def test_next_page_sans_repli_sur_n_importe_quel_nav(self):
+        scripts = []
+        page = type("P", (), {"evaluate": lambda self, js: scripts.append(js)})()
+        make(page)._next_page()
+        self.assertNotIn("›", scripts[0])
+        self.assertNotIn("»", scripts[0])
+        self.assertIn("rel=\"next\"", scripts[0])
 
 
 # --- Z-F5 : connexion ---------------------------------------------------------------
