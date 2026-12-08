@@ -164,6 +164,22 @@ signalée en orange. Rien n'est modifié sur Qonto.
   manuelle. La référence est `~/Downloads/Facture n°NO2649040989.pdf`
   (08/12/2026), à comparer au premier rendu.
 
+## Essai réel du 08/12/2026
+
+- **Cloudflare** refusait le Chrome piloté, même après le clic sur la case.
+  Choix d'Adrien : Chrome est lancé sans les marqueurs d'automatisation
+  (`--disable-blink-features=AutomationControlled`, sans `--enable-automation`),
+  pour toute la session commune (`browser.py`). Le contrôle passe ensuite.
+- **Session non conservée** entre deux lancements : il faut se reconnecter à
+  Zoomalia à chaque génération qui a une facture à chercher (tous les 1 à 2
+  mois).
+- Lecture des factures par `GET` dans la session : acceptée par Cloudflare.
+  Liste des commandes triée de la plus récente à la plus ancienne.
+- **Logo** : son adresse est cassée chez Zoomalia (403, même connecté) ; il
+  manque aussi sur l'impression manuelle. Le PDF produit a le même texte que
+  la référence, sans l'en-tête et le pied de page de l'impression.
+- `Zoomalia_FA26111449040989.pdf` joint au débit du 14/11/2026 (173,94 €).
+
 ## Arbitrages
 
 - **Z1 — Sociétés** : **adn dev et Solio** ; une commande jointe d'un côté
