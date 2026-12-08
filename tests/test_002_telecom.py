@@ -407,6 +407,7 @@ class F5Sessions(Base):
         bouygues._watch()
         bouygues._watch()                             # une seule écoute par session
         self.assertEqual(len(context.handlers), 1)
+        bouygues._api_auth = True                     # connecté (spec 005), seule la liste manque
         bouygues._wait_login()
         self.assertEqual(first.reloads, 1)            # « Mes factures » sans liste : rechargée
         self.assertTrue(bouygues._logged_in())

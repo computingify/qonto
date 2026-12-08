@@ -141,6 +141,62 @@ class C2AvoirVendeur(unittest.TestCase):
         self.assertEqual((found["kind"], found["files"]), ("ok", ["g.pdf"]))
 
 
+SELLER_INVOICE = """RECHNUNG
+Amazon-Bestell-Nr.: 402-1401898-6041942
+Rechnungsbetrag: 30,00 €
+Aucun avoir ne sera émis sans retour du produit.
+"""
+SELLER_CREDIT_25 = """STORNO-RECHNUNG
+Amazon-Bestell-Nr.: 402-1401898-6041942
+1 -9,08 € 20,00 % -10,90 € -10,90 €
+1 -11,75 € 20,00 % -14,10 € -14,10 €
+Rechnungsbetrag: -25,00 €
+"""
+
+
+class Revue005(unittest.TestCase):
+    """Constats de la relecture de la spec 005."""
+
+    def refund(self, amount):
+        return tx("r", amount, order=CREDIT_ORDER, ref="ABCDEFGHIJ12", side="credit")
+
+    def test_ligne_d_article_negative_ne_remplace_pas_le_total(self):
+        found = amazon.find_invoice(self.refund(10.90), finder([doc("c25.pdf", SELLER_CREDIT_25)]))
+        self.assertNotEqual(found["kind"], "ok")
+
+    def test_mot_avoir_dans_une_phrase_ne_fait_pas_un_avoir(self):
+        self.assertFalse(doc("f.pdf", SELLER_INVOICE).credit)
+        found = amazon.find_invoice(self.refund(30.0), finder([doc("f.pdf", SELLER_INVOICE)]))
+        self.assertNotEqual(found["kind"], "ok")
+
+    def test_joindre_quand_meme_propose_le_document_du_bon_type(self):
+        documents = [doc("f.pdf", SELLER_INVOICE), doc("c.pdf", CREDIT)]
+        found = amazon.find_invoice(self.refund(12.0), finder(documents))
+        self.assertEqual((found["kind"], found["file"]), ("noref", "c.pdf"))
+
+    def test_meme_facture_listee_deux_fois_comptee_une_fois(self):
+        found = amazon.find_invoice(tx("a", 42.97), finder([doc("1.pdf", GROUPED), doc("2.pdf", GROUPED)]))
+        self.assertEqual((found["kind"], found["total"]), ("ok", 42.97))
+
+    def test_echec_partiel_de_l_ajout_jamais_deux_fois_le_meme_pdf(self):
+        sent, fail = [], {"2.pdf"}
+
+        def attach(transaction, path, name):
+            sent.append(path)
+            if path in fail:
+                fail.discard(path)
+                return False
+            return True
+        step = amazon.AmazonStep.__new__(amazon.AmazonStep)
+        step.attach, step._attached, step._used = attach, {}, set()
+        found = {"kind": "ok", "files": ["1.pdf", "2.pdf"], "file": "1.pdf"}
+        self.assertFalse(step._attach({"id": "t"}, found))
+        self.assertTrue(step._attach({"id": "t"}, found))
+        self.assertEqual(sent, ["1.pdf", "2.pdf", "2.pdf"])
+        cause = amazon.decision_item(tx("t", 42.97), dict(found, order=ORDER, total=42.97))["cause"]
+        self.assertIn("l'ajout dans Qonto a échoué", cause)
+
+
 class Row:
     def __init__(self, visible_after_polls=None, page=None):
         self.waits = 0
@@ -223,13 +279,27 @@ class C3Bouygues(unittest.TestCase):
         context.handlers[0](api_response(site._page, headers={"Authorization": "Bearer x"}))
         self.assertTrue(site._connected())
 
-    def test_reponse_api_anterieure_au_debut_de_l_attente_ignoree(self):
+    def test_preuve_effacee_au_chargement_puis_gardee_pendant_l_attente(self):
+        """Revue 005 : la preuve vue en chargeant « Mes factures » compte (session déjà valide)."""
         context = Context()
-        site = make(telecom.BouyguesBrowser, Page(self.DASHBOARD), context)
+
+        class Loading(Page):
+            def goto(self, url, **_):
+                super().goto(url)
+                if url == telecom.BOUYGUES_HOME and self.emit:
+                    context.handlers[0](api_response(self))
+        page = Loading(self.DASHBOARD)
+        page.emit = False
+        site = make(telecom.BouyguesBrowser, page, context)
+        site.session.page = lambda _name: page
         site._watch()
-        context.handlers[0](api_response(site._page))
-        site._begin_wait()
+        context.handlers[0](api_response(page))          # preuve d'avant : effacée par le chargement
+        site._goto_home()
         self.assertFalse(site._connected())
+        page.emit = True                                 # session valide : l'API répond au chargement
+        site._goto_home()
+        site._begin_wait()
+        self.assertTrue(site._connected())
 
     def test_journal_des_adresses_sans_parametres(self):
         import contextlib

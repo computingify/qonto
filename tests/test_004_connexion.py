@@ -277,6 +277,7 @@ class BouyguesCase(unittest.TestCase):
                 site[0]._response = object()
         page = Page(self.MES_FACTURES, script)
         site.append(make(telecom.BouyguesBrowser, page))
+        site[0]._api_auth = True                # spec 005 : connecté, seule la liste manque
         site[0]._wait_login()
         self.assertEqual(page.gotos, [telecom.BOUYGUES_HOME])
         self.assertEqual(at["reload"], 16)      # goto au 15e tour (30 s), vu par le script au suivant
@@ -298,10 +299,18 @@ class BouyguesCase(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertTrue(notes[0].startswith("Bouygues : si tu es connecté"))
 
+    def test_005_mes_factures_sans_connexion_prouvee_jamais_de_rechargement(self):
+        site = []
+        page = Page(self.MES_FACTURES, end_after(40, lambda p: site[0].__setattr__("_response", object())))
+        site.append(make(telecom.BouyguesBrowser, page))
+        site[0]._wait_login()
+        self.assertEqual(page.gotos, [])        # le code peut être en cours de saisie
+
     def test_attente_rejouee_autorise_un_nouveau_rechargement(self):
         site = []
         page = Page(self.MES_FACTURES, end_after(16, lambda p: site[0].__setattr__("_response", object())))
         site.append(make(telecom.BouyguesBrowser, page))
+        site[0]._api_auth = True
         site[0]._wait_login()
         site[0]._response = None
         page.script = end_after(page.polls + 16, lambda p: site[0].__setattr__("_response", object()))

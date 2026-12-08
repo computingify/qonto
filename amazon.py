@@ -70,7 +70,11 @@ STRONG_TOTAL_RE = re.compile(
     re.IGNORECASE)
 WEAK_TOTAL_RE = re.compile(r"\bTotal\s*:?\s*" + AMOUNT, re.IGNORECASE)
 NEGATIVE_AMOUNT_RE = re.compile(r"(?<![\d,.])-\s?([\d  .]*\d,\d{2})\s*€")
-CREDIT_WORDS_RE = re.compile(r"STORNO|GUTSCHRIFT|CREDIT NOTE|NOTE DE CR[ÉE]DIT|\bAVOIR\b", re.IGNORECASE)
+# Titre d'avoir : une ligne entière (« STORNO-RECHNUNG », « AVOIR »…), jamais un mot dans une phrase
+# (« Aucun avoir ne sera émis sans retour » figure sur des factures).
+CREDIT_TITLE_RE = re.compile(r"^\s*(?:STORNO(?:-?RECHNUNG)?|GUTSCHRIFT|CREDIT NOTE|NOTE DE CR[ÉE]DIT|AVOIR|FACTURE D'AVOIR)\s*:?\s*$",
+                             re.IGNORECASE | re.MULTILINE)
+INVOICE_NUMBER_RE = re.compile(r"Num[ée]ro de la facture\s*:?\s*([A-Z0-9-]{6,})")
 
 
 def _invoice_block_total(block):
@@ -96,6 +100,19 @@ def parse_invoices(text):
     return result
 
 
+def parse_invoice_numbers(text):
+    """N° de chaque facture d'un PDF (même découpage que `parse_invoices`), None si illisible."""
+    starts = list(PAYMENT_REF_RE.finditer(text))
+    if not starts:
+        return []
+    numbers = []
+    for index, match in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
+        number = INVOICE_NUMBER_RE.search(text[match.start():end])
+        numbers.append(number.group(1) if number else None)
+    return numbers
+
+
 def parse_invoice(text):
     """(référence de paiement, total) de la première facture d'un texte."""
     return parse_invoices(text)[0]
@@ -108,8 +125,9 @@ def _strong_totals(text):
 class Document:
     """Un PDF de la commande : ses factures (référence, total) et ce qu'il cite (spec 005)."""
 
-    def __init__(self, path, invoices, orders=None, amounts=None, negative=None, credit=False):
+    def __init__(self, path, invoices, orders=None, amounts=None, negative=None, credit=False, numbers=None):
         self.path = path
+        self.numbers = list(numbers or [])      # n° de chaque facture (même ordre que `invoices`), None si illisible
         self.invoices = list(invoices)          # [(référence ou None, total ou None)]
         self.orders = orders                    # n° de commande cités ; None : texte non lu
         self.amounts = amounts or []            # totaux lus sous un intitulé connu (valeur absolue)
@@ -129,13 +147,14 @@ class Document:
         return cls(path, parse_invoices(text),
                    orders={o.upper() for o in re.findall(ORDER_RE, text)},
                    amounts=strong or weak, negative=negative,
-                   credit=bool(CREDIT_WORDS_RE.search(text)) or any(signed))
+                   credit=any(signed) or bool(CREDIT_TITLE_RE.search(text)),
+                   numbers=parse_invoice_numbers(text))
 
     def carries(self, amount, refund):
         """Montant exact de la transaction parmi les totaux connus (un avoir : ou tout montant « - »)."""
         known = self.amounts + [t for _, t in self.invoices if t is not None]
-        if any(sources.same_amount(a, amount) for a in known):
-            return True
+        if known:      # un total lu sous un intitulé connu fait foi : pas de repli sur une ligne d'article
+            return any(sources.same_amount(a, amount) for a in known)
         return refund and any(sources.same_amount(a, amount) for a in self.negative)
 
 
@@ -263,13 +282,22 @@ def find_invoice(transaction, invoices_for_order, used=()):
     refund = transaction.get("side") == "credit"
 
     # E-F1 : toutes les factures qui portent la référence de paiement, tous PDF confondus.
-    parts, files = [], []
+    # Une même facture listée deux fois (même n°) ne compte qu'une fois.
+    parts, files, seen = [], [], set()
     for document in documents:
-        mine = [total for reference, total in document.invoices
-                if reference and reference.upper() == payment_ref.upper()]
+        mine = []
+        for index, (reference, total) in enumerate(document.invoices):
+            if not reference or reference.upper() != payment_ref.upper():
+                continue
+            number = document.numbers[index] if index < len(document.numbers) else None
+            if number and number in seen:
+                continue
+            seen.add(number or (document.path, index))
+            mine.append(total)
         if mine:
             parts += mine
-            files.append(document.path)
+            if document.path not in files:
+                files.append(document.path)
     if files:
         total = None if any(t is None for t in parts) else sum(parts)
         found = {"order": order, "file": files[0], "files": files, "total": total, "parts": parts}
@@ -287,7 +315,9 @@ def find_invoice(transaction, invoices_for_order, used=()):
                     "total": amount, "seller": True}
     found = {"kind": "noref", "order": order}
     if loose:
-        candidate = next((d for d in loose if d.orders and order in d.orders), loose[0])
+        def rank(d):   # cite la commande, du bon type (avoir/facture), pas encore joint
+            return (not (d.orders and order in d.orders), d.credit != refund, d.path in used)
+        candidate = min(loose, key=rank)
         found.update(file=candidate.path, files=[candidate.path],
                      why=_why_not(candidate, order, amount, refund, used))
     return found
@@ -321,6 +351,10 @@ def decision_item(transaction, found):
             cause = f"{what.capitalize()} partielle : {euros(found['total'])} sur {amount} {'remboursés' if refund else 'débités'}. Un autre article n'a pas encore de {what}."
         else:
             cause = f"Montant différent : {what} de {euros(found['total']) if found.get('total') is not None else 'montant illisible'} pour {amount} {'remboursés' if refund else 'débités'}. Le reste a peut-être été payé par chèque-cadeau."
+        choices = [decision.ATTACH, decision.RETRY]
+    elif kind == "ok":
+        what = "L'avoir" if refund else "La facture"
+        cause = f"{what} a été trouvé{'' if refund else 'e'} ({euros(found['total']) if found.get('total') is not None else amount}), mais l'ajout dans Qonto a échoué en partie."
         choices = [decision.ATTACH, decision.RETRY]
     elif kind == "none":
         cause = "Aucun avoir pour cette commande sur Amazon." if refund else "Aucune facture pour cette commande sur Amazon."
@@ -363,6 +397,7 @@ class AmazonStep(sources.Step):
         self._invoices_for_order = invoices_for_order or self._download_invoices
         self._cache = {}
         self._used = set()              # PDF déjà joints dans cette exécution (spec 005, E-F2)
+        self._attached = {}             # {id de transaction: PDF déjà joints}, jamais deux fois le même
         self._tmp = tempfile.mkdtemp(prefix="qonto-amazon-")
 
     def _download_invoices(self, order):
@@ -405,7 +440,11 @@ class AmazonStep(sources.Step):
     def _attach(self, transaction, found):
         """Joint chaque PDF concerné une seule fois (une commande peut en compter plusieurs)."""
         files = found.get("files") or [found["file"]]
-        done = all([bool(self.attach(transaction, path, os.path.basename(path))) for path in files])
+        attached = self._attached.setdefault(transaction["id"], set())
+        for path in files:
+            if path not in attached and self.attach(transaction, path, os.path.basename(path)):
+                attached.add(path)
+        done = all(path in attached for path in files)
         if done:
             self._used.update(files)
         return done

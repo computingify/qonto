@@ -137,7 +137,7 @@ class BouyguesBrowser(chrome.SiteBrowser):
         self._watched = None
         self._reloaded = False
         self._bare_polls = 0
-        self._api_auth = False          # réponse authentifiée de l'API vue depuis le début de l'attente
+        self._api_auth = False          # réponse authentifiée de l'API vue depuis le dernier chargement de « Mes factures »
         self._trail = []                # adresses traversées pendant l'attente (domaine + chemin)
         self._dates = {}                # {id de facture: date}, pour les messages d'erreur
 
@@ -169,6 +169,7 @@ class BouyguesBrowser(chrome.SiteBrowser):
 
     def _goto_home(self):
         self._response = None
+        self._api_auth = False          # preuve de connexion : celle de la page qu'on charge, gardée ensuite
         self._page = self.session.page(self.name)
         self._watch()
         self._page.goto(self.home_url, wait_until="domcontentloaded")
@@ -195,7 +196,6 @@ class BouyguesBrowser(chrome.SiteBrowser):
         return self._api_auth
 
     def _begin_wait(self):
-        self._api_auth = False
         self._trail = []
 
     def _after_login(self):
@@ -219,7 +219,8 @@ class BouyguesBrowser(chrome.SiteBrowser):
     def _each_poll(self):
         """« Mes factures » sans liste : un seul rechargement, après 30 s (déjà connecté, rien n'est interrompu)."""
         self._note_address()
-        if self._reloaded:
+        if self._reloaded or not self._connected():   # jamais de rechargement sans connexion prouvée
+            self._bare_polls = 0
             return
         self._bare_polls = self._bare_polls + 1 if self._path().startswith("/mon-compte/mes-factures") else 0
         if self._bare_polls >= 15:
