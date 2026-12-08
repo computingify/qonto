@@ -68,6 +68,11 @@ Avant la récupération des justificatifs, l'app cherche les transactions
 Amazon sans justificatif du mois choisi, télécharge les factures sur
 amazon.fr (Google Chrome, profil dédié dans browser-profile/) et joint
 celle dont la « Référence de paiement » et le montant correspondent.
+Un PDF peut contenir plusieurs factures (même référence de paiement) :
+elles sont additionnées et le PDF n'est joint qu'une fois (spec 005).
+Avoir ou facture d'un vendeur tiers sans référence de paiement : joint
+seul si le n° de commande est cité, le montant exact et le document pas
+déjà utilisé ; sinon décision avec « Joindre quand même ».
 Facture partielle, absente ou illisible : une carte « Décision Amazon »
 s'affiche et l'app attend la réponse. Les transactions d'autres mois
 sont seulement signalées.

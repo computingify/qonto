@@ -137,6 +137,9 @@ class BouyguesBrowser(chrome.SiteBrowser):
         self._watched = None
         self._reloaded = False
         self._bare_polls = 0
+        self._api_auth = False          # réponse authentifiée de l'API vue depuis le dernier chargement de « Mes factures »
+        self._trail = []                # adresses traversées pendant l'attente (domaine + chemin)
+        self._dates = {}                # {id de facture: date}, pour les messages d'erreur
 
     def _watch(self):
         """Écoute toute la session (pas un seul onglet) : la connexion peut changer d'onglet."""
@@ -145,6 +148,12 @@ class BouyguesBrowser(chrome.SiteBrowser):
             return
 
         def on_response(response):
+            try:
+                if (urlparse(response.url).netloc == "api.bouyguestelecom.fr" and response.status == 200
+                        and any(k.lower() == "authorization" for k in (response.request.headers or {}))):
+                    self._api_auth = True
+            except Exception:
+                pass
             try:
                 post = response.request.post_data or ""
             except Exception:
@@ -160,6 +169,7 @@ class BouyguesBrowser(chrome.SiteBrowser):
 
     def _goto_home(self):
         self._response = None
+        self._api_auth = False          # preuve de connexion : celle de la page qu'on charge, gardée ensuite
         self._page = self.session.page(self.name)
         self._watch()
         self._page.goto(self.home_url, wait_until="domcontentloaded")
@@ -179,8 +189,14 @@ class BouyguesBrowser(chrome.SiteBrowser):
         return url.path if url.netloc == "www.bouyguestelecom.fr" else ""
 
     def _connected(self):
-        """L'espace client n'est servi qu'une fois connecté."""
-        return self._path().startswith("/mon-compte/")
+        """
+        Spec 005, E-F3 : seule une réponse authentifiée de l'API prouve la connexion.
+        L'adresse `/mon-compte/…` est servie avant la connexion et à chaque rebond oauth.
+        """
+        return self._api_auth
+
+    def _begin_wait(self):
+        self._trail = []
 
     def _after_login(self):
         """Déjà sur « Mes factures » : rien à faire, la navigation reste disponible (renvoi vers oauth possible)."""
@@ -190,11 +206,21 @@ class BouyguesBrowser(chrome.SiteBrowser):
         return True
 
     def _on_hold_page(self):
-        return self._connected()
+        return self._path().startswith("/mon-compte/")
+
+    def _note_address(self):
+        """Journal : adresse (domaine + chemin, sans paramètres) de l'onglet, à chaque changement."""
+        url = urlparse(self._page.url)
+        address = f"{url.netloc}{url.path}"
+        if not self._trail or self._trail[-1] != address:
+            self._trail.append(address)
+            print(f"Bouygues : connexion, adresse traversée : {address}")
 
     def _each_poll(self):
         """« Mes factures » sans liste : un seul rechargement, après 30 s (déjà connecté, rien n'est interrompu)."""
-        if self._reloaded:
+        self._note_address()
+        if self._reloaded or not self._connected():   # jamais de rechargement sans connexion prouvée
+            self._bare_polls = 0
             return
         self._bare_polls = self._bare_polls + 1 if self._path().startswith("/mon-compte/mes-factures") else 0
         if self._bare_polls >= 15:
@@ -224,7 +250,17 @@ class BouyguesBrowser(chrome.SiteBrowser):
                 issued = datetime.strptime(invoice["dateFacturation"][:19], "%Y-%m-%dT%H:%M:%S")
                 issued = issued.replace(tzinfo=timezone.utc).astimezone(PARIS).date()
                 result.append({"id": str(invoice["id"]), "date": issued, "amount": float(invoice["mntTotFacture"])})
+                self._dates[str(invoice["id"])] = issued
         return sorted(result, key=lambda i: i["date"], reverse=True)
+
+    @staticmethod
+    def _wait_row(row):
+        """Spec 005, E-F4 : la ligne de la facture est-elle affichée (30 s) ?"""
+        try:
+            row.wait_for(state="visible", timeout=30000)
+            return True
+        except Exception:
+            return False
 
     def download(self, invoice_id, folder):
         page = self._page
@@ -232,6 +268,12 @@ class BouyguesBrowser(chrome.SiteBrowser):
             self.open()
             page = self._page
         row = page.locator("tr").filter(has=page.locator(f'a[href*="facture-detaillee/{invoice_id}"]')).first
+        if not self._wait_row(row):
+            page.goto(self.home_url, wait_until="domcontentloaded")     # un seul rechargement
+            if not self._wait_row(row):
+                issued = self._dates.get(str(invoice_id))
+                when = f" du {fr_date(issued)}" if issued else ""
+                raise IOError(f"Facture Bouygues{when} : la page Mes factures ne s'affiche pas")
         with page.expect_download(timeout=60000) as event:
             row.get_by_text("Télécharger", exact=True).first.click()
         download = event.value
