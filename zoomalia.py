@@ -173,6 +173,16 @@ def render_pdf(html, dest):
         browser.close()
 
 
+def amount_in(text, net):
+    """Le montant (« 1234,56 », « 1 234,56 », espace insécable ou fine) figure-t-il dans le texte du PDF ?"""
+    integer, cents = f"{net:.2f}".split(".")
+    grouped = f"{int(integer):,}".replace(",", "\x00")
+    for sep in ("", " ", "\xa0", "\u202f", "\u2009"):
+        if re.search(r"(?<![\d,.])" + re.escape(grouped.replace("\x00", sep) + "," + cents) + r"(?!\d)", text):
+            return True
+    return False
+
+
 # --- Site ----------------------------------------------------------------------
 
 class ZoomaliaBrowser(chrome.SiteBrowser):
@@ -358,11 +368,15 @@ class ZoomaliaStep(telecom.TelecomStep):
         for order in self.order_list(refresh):
             if order not in self._read:
                 html = self._html_source(order)
-                found = parse_invoice(html)
-                found["html"] = html
+                try:
+                    found = parse_invoice(html)
+                    found["html"] = html
+                except ValueError as e:     # facture illisible : notée, jamais devinée
+                    print(f"Facture Zoomalia {order} illisible : {e}")
+                    found = {"order": order, "unreadable": True}
                 self._read[order] = found
             result.append(self._read[order])
-            if self._read[order]["due"] < limit:
+            if not self._read[order].get("unreadable") and self._read[order]["due"] < limit:
                 break
         return result
 
@@ -377,13 +391,22 @@ class ZoomaliaStep(telecom.TelecomStep):
             return {"kind": "unknown"}
         debit = self.debit(transaction)
         earliest = min(self.debit(t) for t in self.inside or [transaction])
-        invoices = self.read_until(earliest - timedelta(days=MAX_DISTANCE), refresh)
+        read = self.read_until(earliest - timedelta(days=MAX_DISTANCE), refresh)
+        unreadable = [i["order"] for i in read if i.get("unreadable")]
+        invoices = [i for i in read if not i.get("unreadable")]
         used_invoices, used_orders = self.used()
         candidates = [i for i in invoices
                       if same_amount(i["net"], transaction["amount"])
                       and abs((i["due"] - debit).days) <= MAX_DISTANCE
                       and i["invoice"] not in used_invoices and i["order"] not in used_orders
                       and i["order"] not in self._claimed]
+        unreadable_cause = {"kind": "none", "cause": (
+            f"Facture illisible : {', '.join(unreadable)} (une facture de la période n'a pas pu être lue, "
+            "elle pourrait correspondre à ce débit).")}
+        if unreadable:
+            exact = [c for c in candidates if abs((c["due"] - debit).days) <= NEAR_DISTANCE]
+            if len(candidates) != 1 or len(exact) != 1:
+                return unreadable_cause
         if not candidates:
             return {"kind": "none", "cause": (
                 f"Aucune facture Zoomalia de {euros(transaction['amount'])} avec une échéance à {MAX_DISTANCE} jours "
@@ -395,16 +418,26 @@ class ZoomaliaStep(telecom.TelecomStep):
                 return {"kind": "none", "cause": (
                     f"Plusieurs factures Zoomalia possibles pour {euros(transaction['amount'])} : {orders}.")}
             candidates = near
+        elif abs((candidates[0]["due"] - debit).days) > NEAR_DISTANCE and self._taken_by_another(candidates[0], transaction):
+            return {"kind": "none", "cause": (
+                f"La seule facture Zoomalia de {euros(transaction['amount'])} ({candidates[0]['order']}, échéance "
+                f"{telecom.fr_date(candidates[0]['due'])}) correspond mieux à une autre transaction du même montant.")}
         chosen = candidates[0]
         path = os.path.join(self._tmp, f"Zoomalia_{chosen['invoice']}.pdf")
         self._render(chosen["html"], path)
         text = sources.pdf_text(path)
-        amount = f"{chosen['net']:.2f}".replace(".", ",")
-        if chosen["order"] not in text or amount not in text:
+        if chosen["order"] not in text or not amount_in(text, chosen["net"]):
             return {"kind": "none", "invoice": chosen, "cause": (
                 f"PDF illisible : la facture {chosen['invoice']} (commande {chosen['order']}) "
                 "n'a pas pu être rendue en PDF correctement.")}
         return {"kind": "ok", "invoice": chosen, "file": path, "total": chosen["net"]}
+
+    def _taken_by_another(self, invoice, transaction):
+        """Une AUTRE transaction à traiter, du même montant, à 3 jours au plus de l'échéance : elle la prendra."""
+        return any(other["id"] != transaction["id"] and other.get("side") != "credit"
+                   and same_amount(invoice["net"], other["amount"])
+                   and abs((invoice["due"] - self.debit(other)).days) <= NEAR_DISTANCE
+                   for other in self.inside)
 
     def _attach(self, transaction, found):
         done = super()._attach(transaction, found)

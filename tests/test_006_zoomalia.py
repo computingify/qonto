@@ -273,6 +273,65 @@ class F2Rapprochement(Base):
         self.assertEqual(len(self.attached), 1)
 
 
+class Z3IndependantDeLOrdre(Base):
+    def test_deux_debits_identiques_une_facture_dans_les_deux_ordres(self):
+        invoices = [("NO1", "FA1", "50,00€", "25/11/2026")]
+        for order in (("a", "b"), ("b", "a")):
+            with self.subTest(order=order):
+                self.setUp()
+                ask = FakeAsk({})
+                txs = {"a": tx("a", 50.0, "2026-11-03"), "b": tx("b", 50.0, "2026-11-25")}
+                self.run_steps([self.step([txs[k] for k in order], invoices, ask=ask)], ask)
+                self.assertEqual(self.attached, [("b", "Zoomalia_FA1.pdf")])
+                self.assertEqual([i["id"] for i in ask.asked[0]], ["a"])
+
+
+class FactureIllisible(Base):
+    def step_with(self, transactions, invoices, broken, ask=None):
+        step = self.step(transactions, invoices, ask=ask)
+        orders = [i[0] for i in invoices]
+        for number in broken:
+            orders.insert(0, number)
+        step._orders_source = lambda: orders
+        real = step._html_source
+        step._html_source = lambda o: "<html>cassée</html>" if o in broken else real(o)
+        return step
+
+    def test_illisible_pas_de_z3_decision(self):
+        ask = FakeAsk({})
+        step = self.step_with([tx("d", 50.0, "2026-11-03")], [("NO1", "FA1", "50,00€", "25/11/2026")], ["NO9"], ask)
+        self.run_steps([step], ask)
+        self.assertEqual(self.attached, [])
+        self.assertIn("Facture illisible : NO9", ask.asked[0][0]["cause"])
+
+    def test_illisible_mise_en_cache_lue_une_fois(self):
+        ask = FakeAsk({})
+        step = self.step_with([tx("a", 50.0, "2026-11-03"), tx("b", 51.0, "2026-11-04")],
+                              [("NO1", "FA1", "50,00€", "25/11/2026")], ["NO9"], ask)
+        calls = []
+        inner = step._html_source
+        step._html_source = lambda o: calls.append(o) or inner(o)
+        self.run_steps([step], ask)
+        self.assertEqual(calls.count("NO9"), 1)
+
+    def test_correspondance_exacte_unique_reste_jointe(self):
+        step = self.step_with([tx("d", 50.0, "2026-11-24")], [("NO1", "FA1", "50,00€", "25/11/2026")], ["NO9"])
+        self.run_steps([step])
+        self.assertEqual(self.attached, [("d", "Zoomalia_FA1.pdf")])
+
+
+class MontantMille(Base):
+    def test_montants_a_quatre_chiffres(self):
+        for text in ("Net à payer 1 234,56 €", "Net 1\u00a0234,56", "Net 1\u202f234,56", "Net 1234,56"):
+            with self.subTest(text=text):
+                self.setUp()
+                self.pdf_override = "Commande NO1 " + text
+                ask = FakeAsk()
+                step = self.step([tx("d", 1234.56, "2026-11-25")], [("NO1", "FA1", "1234,56€", "25/11/2026")], ask=ask)
+                self.run_steps([step], ask)
+                self.assertEqual(self.attached, [("d", "Zoomalia_FA1.pdf")], text)
+
+
 class F3Pdf(Base):
     def test_nom_et_pdf_rendu_depuis_le_html_lu(self):
         self.run_steps([self.step([tx("d", 173.94, "2026-11-14")], NOV)])
