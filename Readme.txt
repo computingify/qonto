@@ -103,6 +103,22 @@ amazon-profile/ est renommé au premier lancement, la session Amazon est
 conservée).
 
 ----------------------------------------
+  Justificatifs Zoomalia (spec 006)
+----------------------------------------
+Après Free, même carte de décision (source « Zoomalia »). Zoomalia ne
+fournit pas de PDF : la facture est lue dans « Mes commandes » (même
+session Chrome, connexion à la main si besoin), rapprochée du débit par le
+Net à payer et la date d'échéance (45 jours au plus), puis rendue en PDF
+par Chrome sans fenêtre. Fichier joint : Zoomalia_<n° de facture>.pdf.
+- Une seule candidate : jointe sans rien demander, même éloignée du débit.
+- Plusieurs candidates : celle à 3 jours au plus si elle est seule, sinon
+  décision « Plusieurs factures possibles ».
+- Un seul compte Zoomalia sert adn dev et Solio : une commande déjà jointe
+  d'un côté (nom Zoomalia_FA… ou ancien Facture_n_<commande>…) n'est
+  jamais proposée de l'autre. Le contrôle des pièces déjà jointes signale
+  en orange une même facture jointe deux fois.
+
+----------------------------------------
   Justificatifs manquants : joindre un fichier ou s'arrêter (spec 003)
 ----------------------------------------
 La carte, renommée « Justificatifs manquants », reste la même pour Amazon,

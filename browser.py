@@ -32,15 +32,24 @@ class ChromeSession:
         self._context = None
         self._pages = {}
 
-    def _launch(self, headless):
+    def playwright(self):
+        """Le moteur Playwright de la session (un seul par processus : l'API synchrone n'en admet pas deux)."""
         from playwright.sync_api import sync_playwright
         if self._playwright is None:
             migrate_profile(self.profile)
             self._playwright = sync_playwright().start()
+        return self._playwright
+
+    def _launch(self, headless):
+        self.playwright()
         if self._context is not None:
             self._context.close()
         self._context = self._playwright.chromium.launch_persistent_context(
-            self.profile, channel="chrome", headless=headless, accept_downloads=True)
+            self.profile, channel="chrome", headless=headless, accept_downloads=True,
+            # Choix d'Adrien (08/12/2026) : sans ces marqueurs, Chrome ne s'annonce plus comme
+            # piloté ; le contrôle Cloudflare de Zoomalia (spec 006) refusait sinon l'accès.
+            ignore_default_args=["--enable-automation"],
+            args=["--disable-blink-features=AutomationControlled"])
         self._pages = {}
         self.headless = headless
 

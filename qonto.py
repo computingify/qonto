@@ -12,6 +12,7 @@ import uuid
 import amazon
 import sources
 import telecom
+import zoomalia
 from datetime import datetime, date
 from dateutil.relativedelta import relativedelta
 
@@ -311,12 +312,25 @@ class Qonto:
         def names_of(transaction):
             return sources.attachment_names(Qonto.baseUrl, Qonto.genericHeaders, transaction)
 
+        def other_zoomalia_names():
+            """Pièces des transactions Zoomalia de l'autre société (un seul compte Zoomalia, spec 006 Z1)."""
+            found = []
+            for other in zoomalia.other_societies(getattr(Qonto.society, "value", Qonto.society)):
+                headers = {"Authorization": f'{extInfoAccess.getOrganisation(other)}:{extInfoAccess.getSecretKey(other)}'}
+                for transaction in sources.fetch_transactions(Qonto.baseUrl, headers, since):
+                    if "ZOOMALIA" in sources.issuer(transaction) and transaction.get("attachment_ids"):
+                        found.append((f"{other}, {sources.euros(transaction['amount'])} le {sources.day(transaction)}",
+                                      sources.attachment_names(Qonto.baseUrl, headers, transaction)))
+            return found
+
         steps = [
             amazon.AmazonStep(Qonto.society, year, month, attach, self.report, transactions=transactions),
             telecom.BouyguesStep(Qonto.society, year, month, attach, self.report,
                                  transactions=transactions, names_of=names_of),
             telecom.FreeStep(Qonto.society, year, month, attach, self.report,
                              transactions=transactions, names_of=names_of),
+            zoomalia.ZoomaliaStep(Qonto.society, year, month, attach, self.report,
+                                  transactions=transactions, names_of=names_of, other_names=other_zoomalia_names),
         ]
         sources.run_steps(getattr(Qonto.society, "value", Qonto.society), sources.month_label(year, month), steps)
         for step in steps:
