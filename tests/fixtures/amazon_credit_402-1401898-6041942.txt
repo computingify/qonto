@@ -1,0 +1,58 @@
+STORNO-RECHNUNG
+Betrifft RG-Nr.:RE1226116
+Client Test
+1 rue Exemple
+00000 Ville
+Frankreich
+Verkauft von
+ruthex GmbH
+USt-IDNr. DE336349484
+Rechnungsdatum: 17.09.2026
+Rechnungs-Nr.: ST4006348
+Rechnungsbetrag: -10,90 €
+Rechnungsadresse
+Client Test
+1 rue Exemple
+00000 Ville
+Frankreich
+Lieferadresse
+Client Test
+1 rue Exemple
+00000 Ville
+Frankreich
+Verkauft von
+ruthex GmbH
+Schlehdornstr. 6
+26215 Wiefelstede
+USt-IDNr. DE336349484
+Registergericht: Amtsgericht Oldenburg
+HR-Nr.: HRB-215987
+Florian Ruthenberg
+Bestellinformation
+Bestelldatum: 26.08.2026
+Amazon-Bestell-Nr.: 402-1401898-6041942
+Beschreibung Menge Stückpreis
+(ohne USt.)
+USt. % Stückpreis
+(inkl. USt.)
+Gesamtpreis
+(inkl. USt.)
+ruthex 2x adaptateurs de pannes Weller série ET & LT - pannes de fer à
+souder compatibles avec les fers à souder Weller WE1010, WP80, WEP70
+pour l'
+SKU: LOE-AD-002
+1 -9,08 € 20,00 % -10,90 € -10,90 €
+Gesamtpreis Euro EUR -10,90 €
+USt. % Zwischensumme
+(ohne USt.)
+USt.
+EUR 20,00 % -9,08 € -1,82 €
+Alle Umrechnungskurse vom 16.09.2026 gem. EZB.
+Die Lieferung erfolgte per Standard am 12.09.2026 14:58:39 durch AMZN_FR mit der Sendungsnummer FR3194759829.
+The delivery was by Standard on 12/09/2026 14:58:39 by AMZN_FR with the tracking number FR3194759829.
+Die Lieferung erfolgte als innergemeinschaftlicher Fernverkauf über das OSS-Verfahren aus dem Land Deutschland in das Land Frankreich.
+USt-IDNr. des Unternehmers/Händlers: DE336349484
+Vielen Dank für Ihren Einkauf im ruthex-Shop bei Amazon.
+1 / 1
+Powered by TCPDF (www.tcpdf.org)
+

@@ -61,6 +61,14 @@ def make(cls, page, context=None, notes=None):
     return site
 
 
+def api_response(page, url="https://api.bouyguestelecom.fr/personnes/1", status=200, headers=None):
+    """Réponse de l'API Bouygues vue par l'écouteur (en-têtes de la requête : `Authorization` par défaut)."""
+    request = type("Request", (), {"post_data": "", "headers": headers if headers is not None
+                                   else {"authorization": "Bearer x"}})()
+    frame = type("Frame", (), {"page": page})()
+    return type("Response", (), {"url": url, "status": status, "request": request, "frame": frame})()
+
+
 def end_after(n, then):
     """Script : au n-ième tour, `then(page)` met fin à l'attente."""
     def script(page, polls):
@@ -207,10 +215,18 @@ class BouyguesCase(unittest.TestCase):
         self.assertEqual(page.gotos, [])
 
     def test_cf2_tableau_de_bord_une_navigation_vers_mes_factures(self):
+        # Spec 005 (E-F3) : le signe de connexion est une réponse authentifiée de l'API, plus l'adresse.
         site = []
-        page = Page("https://www.bouyguestelecom.fr/mon-compte/dashboard",
-                    end_after(10, lambda p: site[0].__setattr__("_response", object())))
-        site.append(make(telecom.BouyguesBrowser, page))
+        context = Context()
+
+        def script(page, polls):
+            if polls == 10:
+                context.handlers[0](api_response(page))
+            if page.gotos and polls == 12:
+                site[0]._response = object()
+        page = Page("https://www.bouyguestelecom.fr/mon-compte/dashboard", script)
+        site.append(make(telecom.BouyguesBrowser, page, context))
+        site[0]._watch()
         site[0]._wait_login()
         self.assertEqual(page.gotos, [telecom.BOUYGUES_HOME])
 
@@ -232,6 +248,7 @@ class BouyguesCase(unittest.TestCase):
                 page.url = "https://oauth2.bouyguestelecom.fr/code-sms"
             if polls == 10:
                 page.url = "https://www.bouyguestelecom.fr/mon-compte/dashboard"
+                context.handlers[0](api_response(page))     # spec 005 : réponse API authentifiée
             if (page.gotos and polls == 12) or polls == N:   # la liste arrive par le vrai écouteur
                 Response.frame = type("Frame", (), {"page": page})()
                 context.handlers[0](Response())
