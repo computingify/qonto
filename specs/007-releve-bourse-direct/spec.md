@@ -73,9 +73,10 @@ règles de connexion de la spec 004.
   positif. Message de la spec 004 au bout de 60 s, attente sans limite
   (bouton « Arrêter » existant).
 - Aucun identifiant stocké : la session reste dans `browser-profile/`.
-- La réponse sans session (renvoi vers `/fr/login` ou page sans `frmRlv`) est
-  **à relever** à l'implémentation : on ne pouvait pas se déconnecter pendant
-  l'exploration sans couper la session en cours.
+- Réponse sans session, relevée le 08/12/2026 : `200`, 174 octets, sans
+  `frmRlv` (la page renvoie vers `/fr/actualites` dans le navigateur). Elle
+  est donc bien lue comme « non connecté ». Les pages sont servies en
+  `ISO-8859-15` : elles sont décodées dans le jeu de caractères annoncé.
 
 ### B-F3 — Trouver le relevé du mois
 
