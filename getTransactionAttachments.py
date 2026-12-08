@@ -6,6 +6,7 @@ import json
 import qonto
 import amazon
 import telecom
+import boursedirect
 import sources
 import sys
 import extInfoAccess
@@ -55,52 +56,6 @@ def getUserMonth():
 def zipfile(dir):
     print(">>>>> Zip the directory", dir)
     shutil.make_archive(dir, "zip", dir)
-
-def manageStatement(dir, lastMonth, orgSlug, report, label="relevé Qonto", endedName="compte-principal-*statement.pdf"):
-    """
-    Déplace un relevé déposé à la main depuis le répertoire de téléchargement
-    vers le répertoire de travail. Ne sert plus qu'à Bourse Direct : les relevés
-    Qonto passent par l'API. Tout échec est remonté dans `report` pour être
-    affiché en rouge dans l'interface, avec le nom de fichier attendu.
-    """
-    downloadDir = extInfoAccess.getDownloadDir()
-    path = Path(downloadDir)
-
-    # If it's not the default statement name, we just read the name endedName
-    if("compte-principal-*statement.pdf" == endedName):
-        statementFileName = (f'{lastMonth.strftime("%Y-%m")}-{orgSlug}-{endedName}')
-    else:
-        statementFileName = (f'{endedName}')
-
-    if not path.is_dir():
-        report.error(
-            f"Répertoire de téléchargement introuvable ({label})",
-            downloadDir,
-        )
-        return False
-
-    statementFile = list(path.glob(statementFileName))
-
-    if statementFile:
-        if not os.path.exists(dir):
-            os.mkdir(dir)
-        try:
-            shutil.move(statementFile[0], dir)
-            print(f"Statement {label} moved: {os.path.basename(statementFile[0])}")
-            return True
-        except Exception as e:
-            report.error(
-                f"Déplacement du {label} impossible",
-                f"{os.path.basename(statementFile[0])} ({type(e).__name__}: {e})",
-            )
-            return False
-    else:
-        print(f"Statement {orgSlug} file isn't present in Download directory")
-        report.error(
-            f"{label[0].upper()}{label[1:]} introuvable",
-            f"attendu : {statementFileName} dans {downloadDir}",
-        )
-        return False
 
 def buildQonto(dirName, date, society):
     return qonto.Qonto("https://thirdparty.qonto.com/v2/", dirName, date, society)
@@ -153,6 +108,11 @@ def processSociety(society, lastMonth, interactive):
     dirName = lastMonth.strftime("%Y_%m_") + society
     qontoClient = buildQonto(dirName, lastMonth, society)
 
+    # Spec 007 : relevés Bourse Direct en premier (connexion demandée tout de suite),
+    # aucun repli sur le dossier de téléchargement.
+    if society == Society.ADN_GROUP:
+        boursedirect.download_statements(dirName, lastMonth, report)
+
     # Le relevé est récupéré uniquement via l'API Qonto : aucun repli sur le
     # dossier de téléchargement, un échec ici est une erreur franche.
     statementFiles, statementError = qontoClient.downloadStatement(dirName)
@@ -161,19 +121,6 @@ def processSociety(society, lastMonth, interactive):
             print(f"Statement downloaded from Qonto API: {name}")
     else:
         report.error("Relevé Qonto non récupéré", statementError)
-
-    if society == Society.ADN_GROUP:
-        # Releve Bourse Direct pour ADN Group
-        manageStatement(dirName, lastMonth, extInfoAccess.getOrganisation(society), report,
-                        label="relevé Bourse Direct", endedName="pdf_*.pdf")
-        # Rename the file pdf_*.pdf into Relevé_de_compte_Bourse_Direct.pdf
-        bourse_direct_file = list(Path(dirName).glob("pdf_*.pdf"))
-        if bourse_direct_file:
-            new_name = Path(dirName) / "Relevé_de_compte_Bourse_Direct.pdf"
-            bourse_direct_file[0].rename(new_name)
-            print(f"Renamed {bourse_direct_file[0]} to {new_name}")
-        else:
-            print("No file matching 'pdf_*.pdf' found to rename.")
 
     try:
         report.absorb(qontoClient.run())
@@ -291,9 +238,6 @@ def main(argv):
 
         if interactive:
             print(">>>>> Will get all transactions attachments for ", lastMonth.strftime("%Y_%m"))
-            # Les relevés Qonto sont téléchargés via l'API par chaque société.
-            # Seul Bourse Direct reste manuel : il n'est pas exposé par Qonto.
-            webbrowser.open("https://www.boursedirect.fr/fr/page/releves")
 
         # Handle all society
         reports = []
