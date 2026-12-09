@@ -22,6 +22,7 @@ import uuid
 DECISION_PREFIX = "@@DECISION|"
 ANSWER_PREFIX = "@@ANSWER|"
 AMAZON_PREFIX = "@@AMAZON|"
+LEFT_PREFIX = "@@LEFT|"
 
 # Choix possibles, identifiants stables échangés avec l'interface. Un choix
 # vide (None) signifie « rien décidé » : la transaction reste manquante (spec 003, C2).
@@ -115,9 +116,20 @@ def answer_line(decision_id, items, action=CONTINUE):
     return ANSWER_PREFIX + json.dumps({"id": decision_id, "action": action, "items": items}, ensure_ascii=False)
 
 
-def summary(society, text, stdout=None, source="Amazon"):
-    """Ligne « <source> » d'une société (Amazon, Free, Bouygues), affichée sous les pastilles."""
+def summary(society, text, stdout=None, source="Amazon", joined=0, partial=0, left=0, pending=0):
+    """Ligne « <source> » d'une société (Amazon, Free, Bouygues…). Le texte reste le repli ;
+    `joined`, `partial`, `left` et `pending` sont les compteurs structurés (spec 009, F2)."""
     stdout = stdout or sys.stdout
-    payload = {"society": getattr(society, "value", society), "source": source, "text": text}
+    payload = {"society": getattr(society, "value", society), "source": source, "text": text,
+               "joined": joined, "partial": partial, "left": left, "pending": pending}
     stdout.write(AMAZON_PREFIX + json.dumps(payload, ensure_ascii=False) + "\n")
+    stdout.flush()
+
+
+def left(society, period, items, stdout=None):
+    """Transactions restées sans justificatif à la fin d'une société (spec 009, F4) :
+    items au format d'une décision, `id` = identifiant de la transaction Qonto."""
+    stdout = stdout or sys.stdout
+    payload = {"society": getattr(society, "value", society), "period": period, "items": items}
+    stdout.write(LEFT_PREFIX + json.dumps(payload, ensure_ascii=False) + "\n")
     stdout.flush()

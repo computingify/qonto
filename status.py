@@ -28,6 +28,7 @@ class Level:
     OK = "ok"
     WARN = "warn"
     ERROR = "error"
+    SKIPPED = "skipped"     # société non sélectionnée (spec 009, R6)
 
 
 def _name(society):
@@ -82,20 +83,23 @@ class Report:
 
     def emit(self):
         """Publie l'état final de la société vers l'interface."""
-        emit(self.society, self.level, self.messages)
+        emit(self.society, self.level, self.messages, errors=len(self.errors))
 
 
 def _format(message, detail):
     return f"{message} — {detail}" if detail else str(message)
 
 
-def emit(society, level, messages=None):
-    """Écrit une ligne de statut sur la sortie standard."""
+def emit(society, level, messages=None, errors=None):
+    """Écrit une ligne de statut sur la sortie standard. `errors` : nombre de messages bloquants
+    (les premiers de la liste), pour distinguer erreurs et avertissements à l'affichage."""
     payload = {
         "society": _name(society),
         "level": level,
         "messages": list(messages or []),
     }
+    if errors is not None:
+        payload["errors"] = errors
     print(STATUS_PREFIX + json.dumps(payload, ensure_ascii=False), flush=True)
     sys.stdout.flush()
 

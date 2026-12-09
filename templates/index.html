@@ -3,925 +3,640 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qonto Manager</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #0a0e27;
-            color: #e0e0e0;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 500px;
-        }
-
-        .header {
-            text-align: center;
-            margin-bottom: 40px;
-        }
-
-        .header h1 {
-            font-size: 32px;
-            font-weight: 700;
-            margin-bottom: 8px;
-            background: linear-gradient(135deg, #00d4ff, #0099ff);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .header p {
-            font-size: 13px;
-            color: #888;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        .card {
-            background: #151a2f;
-            border: 1px solid #1e2749;
-            border-radius: 12px;
-            padding: 24px;
-            margin-bottom: 16px;
-            transition: border-color 0.3s, box-shadow 0.3s;
-        }
-
-        .card:hover {
-            border-color: #2a3a5a;
-            box-shadow: 0 8px 24px rgba(0, 212, 255, 0.1);
-        }
-
-        .section-title {
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #00d4ff;
-            margin-bottom: 16px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .section-title::before {
-            content: '';
-            width: 4px;
-            height: 4px;
-            background: #00d4ff;
-            border-radius: 50%;
-        }
-
-        .controls {
-            display: flex;
-            gap: 12px;
-        }
-
-        button {
-            flex: 1;
-            padding: 14px 20px;
-            border: none;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            font-family: 'Inter', sans-serif;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .btn-start {
-            background: linear-gradient(135deg, #00d4ff, #0099ff);
-            color: #0a0e27;
-        }
-
-        .btn-start:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 12px 24px rgba(0, 212, 255, 0.3);
-        }
-
-        .btn-start:active:not(:disabled) {
-            transform: translateY(0);
-        }
-
-        .btn-stop {
-            background: linear-gradient(135deg, #ff4757, #ff1744);
-            color: white;
-        }
-
-        .btn-stop:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 12px 24px rgba(255, 23, 68, 0.3);
-        }
-
-        button:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-        }
-
-        .toggle-wrapper {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-        }
-
-        .toggle {
-            position: relative;
-            width: 50px;
-            height: 28px;
-            background: #1e2749;
-            border-radius: 14px;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-
-        .toggle input {
-            display: none;
-        }
-
-        .toggle-circle {
-            position: absolute;
-            width: 24px;
-            height: 24px;
-            background: white;
-            border-radius: 50%;
-            top: 2px;
-            left: 2px;
-            transition: all 0.3s;
-        }
-
-        .toggle input:checked + .toggle-circle {
-            transform: translateX(22px);
-        }
-
-        .toggle input:checked ~ .toggle {
-            background: #00d4ff;
-        }
-
-        .toggle-label {
-            font-size: 14px;
-            font-weight: 500;
-            color: #e0e0e0;
-        }
-
-        .status-bar {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 12px 16px;
-            background: #0f1424;
-            border-radius: 8px;
-            font-size: 13px;
-        }
-
-        .status-indicator {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: #666;
-            transition: all 0.3s;
-        }
-
-        .status-indicator.running {
-            background: #00ff88;
-            box-shadow: 0 0 10px #00ff88;
-            animation: pulse 1s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .logs-container {
-            background: #0f1424;
-            border: 1px solid #1e2749;
-            border-radius: 8px;
-            padding: 16px;
-            height: 280px;
-            overflow-y: auto;
-            font-family: 'Courier New', monospace;
-            font-size: 12px;
-            line-height: 1.6;
-        }
-
-        .log-line {
-            color: #00d4ff;
-            margin-bottom: 6px;
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-
-        .log-line.auto {
-            color: #00ff88;
-        }
-
-        .log-line.error {
-            color: #ff4757;
-        }
-
-        .log-line.info {
-            color: #ffd700;
-        }
-
-        .logs-container::-webkit-scrollbar {
-            width: 5px;
-        }
-
-        .logs-container::-webkit-scrollbar-track {
-            background: #0a0e27;
-        }
-
-        .logs-container::-webkit-scrollbar-thumb {
-            background: #00d4ff;
-            border-radius: 3px;
-        }
-
-        .logs-container::-webkit-scrollbar-thumb:hover {
-            background: #0099ff;
-        }
-
-        .question-box {
-            background: #1a3a2a;
-            border: 1.5px solid #00d4a0;
-            border-radius: 8px;
-            padding: 16px;
-            margin-bottom: 16px;
-        }
-
-        .question-box.hidden {
-            display: none;
-        }
-
-        .question-text {
-            font-size: 14px;
-            color: #00ff88;
-            margin-bottom: 14px;
-            font-weight: 500;
-        }
-
-        .question-input {
-            width: 100%;
-            padding: 10px 12px;
-            background: #0f1424;
-            border: 1px solid #00d4a0;
-            border-radius: 6px;
-            color: #e0e0e0;
-            font-size: 13px;
-            font-family: 'Inter', sans-serif;
-            margin-bottom: 12px;
-            transition: all 0.3s;
-        }
-
-        .question-input:focus {
-            outline: none;
-            border-color: #00ff88;
-            box-shadow: 0 0 10px rgba(0, 255, 136, 0.2);
-        }
-
-        .question-buttons {
-            display: flex;
-            gap: 8px;
-        }
-
-        .question-buttons button {
-            flex: 1;
-            padding: 10px;
-            font-size: 12px;
-        }
-
-        .btn-yes {
-            background: linear-gradient(135deg, #00ff88, #00d4a0);
-            color: #0a0e27;
-        }
-
-        .btn-yes:hover {
-            box-shadow: 0 8px 16px rgba(0, 255, 136, 0.3);
-        }
-
-        .btn-no {
-            background: #2a3a5a;
-            color: #888;
-            border: 1px solid #1e2749;
-        }
-
-        .btn-no:hover {
-            background: #3a4a6a;
-            color: #e0e0e0;
-        }
-
-        /* Styles pour la mise en page (sur une seule ligne) */
-        .status-container {
-            display: flex;
-            align-items: center;
-            background: #0f1424;
-            border-radius: 8px;
-            font-size: 13px;
-            justify-content: space-between; 
-            width: 100%;
-            padding: 0 13px;
-        }
-
-        /* Style pour l'affichage de chaque société (rond + nom) */
-        .company-status {
-            display: flex;
-            align-items: center;
-            gap: 8px; /* Espace entre le rond et le nom */
-            font-family: Arial, sans-serif;
-        }
-
-        /* Style par défaut du rond (gris = en attente) */
-        .status-circle {
-            width: 15px;
-            height: 15px;
-            border-radius: 50%;
-            background-color: gray;
-            flex-shrink: 0;
-            transition: background-color 0.3s, box-shadow 0.3s;
-        }
-
-        /* Un traitement est en cours pour cette société */
-        .status-circle.status-running {
-            background-color: #00d4ff;
-            box-shadow: 0 0 10px #00d4ff;
-            animation: pulse 1s infinite;
-        }
-
-        /* Tout s'est bien passé */
-        .status-circle.status-ok {
-            background-color: rgb(30, 227, 30);
-            box-shadow: 0 0 8px rgba(30, 227, 30, 0.6);
-        }
-
-        /* Le zip est produit mais quelque chose mérite un contrôle */
-        .status-circle.status-warn {
-            background-color: #ffb020;
-            box-shadow: 0 0 8px rgba(255, 176, 32, 0.6);
-        }
-
-        /* Échec : le zip est incomplet ou absent */
-        .status-circle.status-error {
-            background-color: #ff4757;
-            box-shadow: 0 0 10px rgba(255, 71, 87, 0.7);
-        }
-
-        .company-status.has-issue {
-            cursor: help;
-        }
-
-        .company-status.status-error > span:last-child {
-            color: #ff6b78;
-            font-weight: 600;
-        }
-
-        .company-status.status-warn > span:last-child {
-            color: #ffb020;
-            font-weight: 600;
-        }
-
-        /* Panneau détaillant la cause de chaque problème */
-        .issues-card.hidden {
-            display: none;
-        }
-
-        .issue-group {
-            border-left: 3px solid #ff4757;
-            padding: 10px 0 10px 12px;
-            margin-bottom: 12px;
-            background: #1c1220;
-            border-radius: 0 6px 6px 0;
-        }
-
-        .issue-group:last-child {
-            margin-bottom: 0;
-        }
-
-        .issue-group.warn {
-            border-left-color: #ffb020;
-            background: #1e1a11;
-        }
-
-        .issue-society {
-            font-size: 13px;
-            font-weight: 600;
-            color: #ff6b78;
-            margin-bottom: 6px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .issue-group.warn .issue-society {
-            color: #ffb020;
-        }
-
-        .issue-list {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-        }
-
-        .issue-list li {
-            font-size: 12px;
-            line-height: 1.5;
-            color: #d8d8d8;
-            padding-left: 14px;
-            position: relative;
-            word-break: break-word;
-        }
-
-        .issue-list li::before {
-            content: '›';
-            position: absolute;
-            left: 0;
-            color: #888;
-        }
-
-        @media (max-width: 600px) {
-            .header h1 {
-                font-size: 24px;
-            }
-
-            .container {
-                max-width: 100%;
-            }
-
-            .controls {
-                flex-direction: column;
-            }
-
-            .logs-container {
-                height: 240px;
-            }
-        }
-
-        /* --- Spec 001 : mois à générer, ligne Amazon, décision Amazon --- */
-        .month-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 13px; color: #9aa3c0; }
-        .month-row select { font: inherit; font-size: 14px; color: #e0e0e0; background: #0f1424; border: 1px solid #1e2749; border-radius: 8px; padding: 8px 10px; min-width: 210px; }
-        .month-row select:focus-visible { outline: 2px solid #00d4ff; outline-offset: 2px; }
-        .month-msg { font-size: 13px; color: #ff5c6c; margin: -4px 0 12px; }
-        .month-msg:empty { display: none; }
-        .btn-start[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-        .amz-lines { margin-top: 14px; padding-top: 12px; border-top: 1px solid #1e2749; font-size: 13px; color: #9aa3c0; font-variant-numeric: tabular-nums; }
-        .amz-lines:empty { display: none; }
-        .amz-lines div + div { margin-top: 4px; }
-        .amz-lines b { color: #e0e0e0; font-weight: 600; }
-        .decision-card { border-color: #2f6fb3; box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .6); }
-        .decision-card.hidden { display: none; }
-        .d-intro { font-size: 13px; color: #9aa3c0; margin: -4px 0 8px; }
-        .tx { border-top: 1px solid #1e2749; padding: 14px 10px; margin: 0 -10px; border-radius: 6px; transition: background-color .2s; }
-        .tx-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-        .amt { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
-        .tx-date { color: #9aa3c0; font-size: 13px; font-variant-numeric: tabular-nums; }
-        .tx-order { font: 12px ui-monospace, Menlo, monospace; color: #9aa3c0; margin-top: 2px; }
-        .tx-cause { margin-top: 8px; font-size: 13px; color: #ffad33; }
-        .tx-cause.missing { color: #ff5c6c; }
-        .tx-links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; font-size: 13px; }
-        .tx-links a, .issue-list a { color: #00d4ff; text-underline-offset: 3px; }
-        .tx-choices { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-        .tx-choices button { background: #1c2340; color: #e0e0e0; border: 1px solid #1e2749; padding: 8px 11px; font-weight: 500; font-size: 13px; text-transform: none; letter-spacing: 0; flex: none; }
-        .tx-choices button[aria-pressed="true"] { background: #0f3a63; border-color: #00d4ff; color: #fff; }
-        .tx.drag { background: rgba(0, 212, 255, .08); box-shadow: inset 0 0 0 1px #00d4ff; }
-        .tx-state { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
-        .tx-state.miss { background: rgba(255, 92, 108, .13); color: #ff8a96; }
-        .tx-state.done { background: rgba(34, 211, 154, .13); color: #22d39a; }
-        .tx-state.retry { background: rgba(0, 153, 255, .13); color: #6cc4ff; }
-        .tx-cause.solved { color: #9aa3c0; text-decoration: line-through; text-decoration-color: rgba(154, 163, 192, .4); }
-        .tx-choices button:focus-visible, .tx-choices label:focus-within, .btn-decide:focus-visible, .btn-halt:focus-visible, .tx-files button:focus-visible { outline: 2px solid #00d4ff; outline-offset: 2px; }
-        .tx-choices label { display: inline-flex; align-items: center; gap: 6px; background: #1c2340; color: #e0e0e0; border: 1px solid #1e2749; border-radius: 8px; padding: 8px 11px; font-weight: 500; font-size: 13px; cursor: pointer; transition: border-color .15s; }
-        .tx-choices label:hover { border-color: #3a4775; }
-        .tx-choices label svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-        .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-        .tx-drop { font-size: 12px; color: #9aa3c0; margin-top: 6px; }
-        .tx-files { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
-        .tx-files li { display: flex; align-items: center; gap: 10px; background: #0f1424; border: 1px solid #1e2749; border-radius: 8px; padding: 7px 10px; font-size: 13px; animation: d-rise .22s cubic-bezier(.2, .8, .2, 1); }
-        .tx-files .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tx-files .fs { color: #9aa3c0; font-variant-numeric: tabular-nums; font-size: 12px; }
-        .tx-files button { flex: none; background: none; border: 0; color: #00d4ff; padding: 2px 4px; font-weight: 500; font-size: 12px; text-transform: none; letter-spacing: 0; }
-        .tx-refused { font-size: 12.5px; color: #ff5c6c; margin-top: 6px; }
-        .tx-refused:empty { display: none; }
-        @keyframes d-rise { from { opacity: 0; transform: translateY(6px); } }
-        .d-foot { margin-top: 14px; padding-top: 14px; border-top: 1px solid #1e2749; }
-        .d-sum { font-size: 13px; color: #e0e0e0; }
-        .d-sum.ok { color: #22d39a; }
-        .d-sum ul { list-style: none; padding: 0; margin: 6px 0 0; }
-        .d-sum li { font-size: 13px; color: #ff8a96; font-variant-numeric: tabular-nums; margin: 3px 0 0; }
-        .d-sum .d-retry { margin-top: 6px; color: #6cc4ff; }
-        .d-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-        .btn-decide { background: #22d39a; color: #062a1d; white-space: nowrap; flex: none; }
-        .btn-halt { background: #2a1a24; color: #ff8a96; border: 1px solid #5a2a38; white-space: nowrap; flex: none; }
-        .btn-halt:hover { background: #3a1d2a; }
-        .btn-decide[aria-disabled="true"], .btn-halt[aria-disabled="true"] { opacity: .55; cursor: wait; }
-        .d-refuse { display: block; font-size: 13px; color: #ff5c6c; margin-top: 8px; }
-        .d-refuse:empty { display: none; }
-        @media (prefers-reduced-motion: reduce) {
-            .tx-files li { animation: none; }
-            .tx, .tx-choices label { transition: none; }
-        }
-        .src-tag { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 2px 7px; border-radius: 5px; background: #1c2340; color: #9aa3c0; margin-right: 8px; vertical-align: 2px; }
-    </style>
+    <meta name="color-scheme" content="light dark">
+    <title>QontoUpdate</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230a7cff'/%3E%3Cpath d='M6.5 12.5l3.5 3.5 7.5-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>⚡ QONTO</h1>
-            <p>Transaction Manager</p>
-        </div>
+    <header class="bar">
+        <div class="brand"><span class="appicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>QontoUpdate</div>
+        <div class="runstate" id="runState" data-s="idle" aria-live="polite"><span class="rs-dot"></span><span id="runStateText">Prêt</span></div>
+    </header>
 
-        <!-- Boutons de contrôle -->
-        <div class="card">
-            <div class="section-title">Contrôles</div>
-            <label class="month-row"><span>Mois à générer</span><select id="monthSelect"></select></label>
-            <p class="month-msg" id="monthMsg" role="alert"></p>
-            <div class="controls">
-                <button class="btn-start" id="startBtn" onclick="startScript()">▶ Démarrer</button>
-                <button class="btn-stop" id="stopBtn" onclick="stopScript()" disabled>⏹ Arrêter</button>
+    <main class="main" id="main">
+        <div>
+            <div class="period">
+                <button class="nav" id="prevM" type="button" aria-label="Mois précédent"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <div class="ptitle"><h1 id="monthTitle">—</h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                    <select id="monthSel" aria-label="Mois à traiter"></select></div><span class="now-tag" id="nowTag" hidden>en cours</span>
+                <button class="nav" id="nextM" type="button" aria-label="Mois suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
             </div>
         </div>
+        <p class="refuse" id="monthMsg" role="alert"></p>
+        <div class="banner" id="globalBanner" hidden role="alert"></div>
 
-        <!-- Status -->
-        <div class="card">
-            <div class="status-bar">
-                <div class="status-indicator" id="statusDot"></div>
-                <span id="statusText">● Inactif</span>
-            </div>
-
-            <div class="status-container">
-                <div class="company-status">
-                    <span id="adn-dev-status" class="status-circle"></span>
-                    <span>ADN-Dev</span>
-                </div>
-
-                <div class="company-status">
-                    <span id="adn-group-status" class="status-circle"></span>
-                    <span>ADN-Group</span>
-                </div>
-                
-                <div class="company-status">
-                    <span id="solio-status" class="status-circle"></span>
-                    <span>Solio</span>
-                </div>
-            </div>
-            <div class="amz-lines" id="amzLines" aria-live="polite"></div>
-        </div>
-
-        <!-- Justificatifs manquants : Amazon (spec 001), Bouygues et Free (spec 002), fichiers et arrêt (spec 003) -->
-        <section class="card decision-card hidden" id="decisionCard" aria-labelledby="decisionTitle">
-            <div class="section-title" id="decisionTitle">Justificatifs manquants</div>
-            <p class="d-intro" id="decisionIntro"></p>
-            <div id="decisionList"></div>
-            <div class="d-foot">
-                <div class="d-sum" id="decisionSum" aria-live="polite"></div>
-                <div class="d-btns">
-                    <button class="btn-decide" id="decideBtn" type="button">Continuer</button>
-                    <button class="btn-halt" id="haltBtn" type="button">Arrêter ici</button>
-                </div>
-                <span class="d-refuse" id="decisionRefuse" role="alert"></span>
+        <section class="group result" id="result" hidden aria-live="polite">
+            <div class="cell"><span class="ri" id="resIcon"></span>
+                <div class="ct"><div class="t" id="resTitle"></div><div class="s" id="resSub"></div></div>
             </div>
         </section>
 
-        <!-- Problèmes détectés -->
-        <div class="card issues-card hidden" id="issuesCard">
-            <div class="section-title" id="issuesTitle">Problèmes détectés</div>
-            <div id="issuesList"></div>
-        </div>
+        <section class="group launch" id="launch" aria-label="Lancer">
+            <div class="cell" id="rowFull">
+                <span class="glyph g-blue"><svg viewBox="0 0 24 24"><path d="M3.5 7.5h17v3.5h-17zM5 11v8.5h14V11M10 14.5h4"/></svg></span>
+                <div class="ct"><div class="t">Générer le mois</div><div class="s">Relevés Qonto et Bourse Direct, justificatifs, puis zip copié dans le dossier de chaque société.</div></div>
+                <button class="btn primary" id="goFull" type="button">Générer</button>
+            </div>
+            <div class="cell">
+                <span class="glyph g-gray"><svg viewBox="0 0 24 24"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></span>
+                <div class="ct"><div class="t">Joindre les justificatifs</div><div class="s">Factures Amazon, Bouygues, Free, Zoomalia, Google et CDVI récupérées puis jointes sur Qonto. Ni relevé, ni zip : elles entreront dans le zip à la prochaine génération.</div></div>
+                <button class="btn tinted" id="goAtt" type="button">Joindre</button>
+            </div>
+        </section>
 
-        <!-- Logs -->
-        <div class="card">
-            <div class="section-title">Logs</div>
-            <div class="logs-container" id="logsContainer"></div>
-        </div>
-    </div>
+        <section class="group progress" id="progress" hidden>
+            <div class="cell">
+                <div class="ct"><div class="t" id="progTitle"></div><div class="s" id="progSub"></div><div class="track"><span id="progBar"></span></div></div>
+                <div class="prog-btns"><button class="btn tinted" id="reopenBtn" type="button" hidden>Ouvrir la décision</button>
+                <button class="btn danger" id="stopBtn" type="button"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/></svg>Arrêter</button></div>
+            </div>
+        </section>
+
+        <h2 class="gh">Sociétés</h2>
+        <section class="group socs" id="socs"></section>
+
+        <details class="journal" id="journal">
+            <summary>Journal <span class="count" id="logCount"></span><span class="disc"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+            <div class="logs" id="logs" aria-live="off"></div>
+        </details>
+    </main>
+
+    <div class="scrim" id="scrim" hidden></div>
+    <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+        <header class="sh-head"><h2 id="sheetTitle" tabindex="-1"></h2><p id="sheetIntro"></p><p class="sh-note" id="sheetNote" hidden></p>
+            <button class="sh-close" id="sheetClose" type="button" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+        <div class="sh-list" id="txList"></div>
+        <footer class="sh-foot">
+            <div class="sum" id="sum" aria-live="polite"></div>
+            <div class="sh-btns">
+                <button class="btn danger" id="haltBtn" type="button">Arrêter ici</button>
+                <button class="btn primary" id="goBtn" type="button">Continuer</button>
+            </div>
+            <p class="refuse" id="sheetRefuse" role="alert"></p>
+        </footer>
+    </section>
 
     <script>
-        let isRunning = false;
-        const pollInterval = 300;
+    (() => {
+        'use strict';
+        const $ = s => document.querySelector(s);
 
         // --- Maintien en vie / fermeture automatique de l'application ---
-        // Battement de cœur régulier : tant que la page est ouverte, le
-        // serveur reste vivant.
-        function heartbeat() {
-            fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
-        }
+        // Battement de cœur régulier : tant que la page est ouverte, le serveur reste vivant.
+        function heartbeat() { fetch('/api/heartbeat', { method: 'POST' }).catch(() => {}); }
         heartbeat();
         setInterval(heartbeat, 5000);
         // Battement immédiat au retour sur l'onglet (après mise en veille).
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') heartbeat();
-        });
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') heartbeat(); });
         // Fermeture de l'onglet -> arrêt immédiat de l'application.
-        window.addEventListener('pagehide', () => {
-            navigator.sendBeacon('/api/quit');
+        window.addEventListener('pagehide', () => { navigator.sendBeacon('/api/quit'); });
+
+        // --- Icônes ---
+        const I = {
+            pending: '<svg viewBox="0 0 24 24" class="pending"><circle cx="12" cy="12" r="8.5"/></svg>',
+            running: '<svg viewBox="0 0 24 24" class="spin"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" /></svg>',
+            ok: '<svg viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.8"/></svg>',
+            warn: '<svg viewBox="0 0 24 24" class="warn"><path d="M12 3.8L2.9 19.5h18.2z"/><path d="M12 10v4.2M12 17h.01"/></svg>',
+            error: '<svg viewBox="0 0 24 24" class="error"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>',
+            skipped: '<svg viewBox="0 0 24 24" class="pending"><path d="M7 12h10"/></svg>',
+            chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+            out: '<svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>',
+            up: '<svg viewBox="0 0 24 24"><path d="M12 15V4.5M8 8.5l4-4 4 4M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>',
+            doc: '<svg viewBox="0 0 24 24"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5zM14 3.5v5h5"/></svg>',
+            check: '<svg viewBox="0 0 24 24" class="ck"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+            retry: '<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg>',
+        };
+        const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+        const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+        // Met à jour un élément seulement si son contenu change (les animations ne se rejouent pas à chaque lecture).
+        function setHTML(el, html) { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } }
+        function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+
+        // --- Mois à traiter (spec 001, F6 ; spec 009, R3) ---
+        // 12 derniers mois + le mois en cours. Le mois en cours n'accepte que « Joindre les justificatifs ».
+        const MONTHS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+        const months = [];
+        const now = new Date();
+        for (let i = 0; i <= 12; i++) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            months.push({ value: d.getFullYear() + '_' + String(d.getMonth() + 1).padStart(2, '0'),
+                          lower: MONTHS[d.getMonth()] + ' ' + d.getFullYear(), current: i === 0 });
+        }
+        const sel = $('#monthSel');
+        months.forEach((m, i) => { const o = new Option(cap(m.lower) + (m.current ? ' (en cours)' : ''), m.value); if (i === 1) o.selected = true; sel.add(o); });
+        const month = () => months[sel.selectedIndex];
+
+        // --- Sociétés, dans l'ordre de traitement du script ---
+        const SOCS = [
+            { id: 'adn-dev', name: 'ADN-Dev', mono: 'AD', color: '#5856d6' },
+            { id: 'adn-group', name: 'ADN-Group', mono: 'AG', color: '#a04fb5' },
+            { id: 'solio', name: 'Solio', mono: 'SO', color: '#137a91' },
+        ];
+        const SOURCES = ['Amazon', 'Bouygues', 'Free', 'Zoomalia', 'Google', 'CDVI'];
+        const emptyData = () => ({ statuses: {}, counts: {}, sources: {}, amazon: {}, left: {}, decision: null });
+        const state = {
+            running: false, mode: null, month: null, list: [], finished: null,
+            picked: new Set(SOCS.map(s => s.id)), open: new Set(),
+            data: emptyData(), userStopped: false, sheetHidden: false,
+            extra: {},        // {société: nombre de factures Amazon jointes après coup}
+            joinedKeys: {},   // {société: [« 12,99 € le 18/11/2026 »]} : transactions justifiées après coup
+            logs: 0,
+        };
+        const socName = id => (SOCS.find(s => s.id === id) || { name: id }).name;
+
+        // --- Vue d'une société à partir de l'état renvoyé par le serveur ---
+        function parseMsg(text, isError) {
+            const cut = text.indexOf(' — ');
+            const title = cut < 0 ? text : text.slice(0, cut);
+            return { level: isError ? 'error' : 'warn', raw: text, text: title,
+                     detail: cut < 0 ? '' : text.slice(cut + 3),
+                     source: SOURCES.find(s => new RegExp('\\b' + s + '\\b').test(title)) || '' };
+        }
+        const itemKey = item => `${String(item.amount).replace(/^\+/, '')} le ${item.date}`;
+
+        function view(id) {
+            const st = state.data.statuses[id];
+            let level = st ? st.level : 'pending';
+            if (level === 'pending' || level === 'skipped') {
+                const selected = state.running ? state.list.some(s => s.id === id) : state.picked.has(id);
+                level = selected ? 'pending' : 'skipped';
+            }
+            const raw = st && st.messages ? st.messages : [];
+            const errors = st && typeof st.errors === 'number' ? st.errors : (level === 'error' ? raw.length : 0);
+            // Un avertissement masqué par transaction jointe après coup : deux débits de même montant
+            // le même jour ne disparaissent pas ensemble quand un seul est justifié.
+            const budget = {};
+            (state.joinedKeys[id] || []).forEach(k => { budget[k] = (budget[k] || 0) + 1; });
+            const msgs = raw.map((t, i) => parseMsg(t, i < errors)).filter(m => {
+                if (!/^Transaction .* sans justificatif$/.test(m.text)) return true;
+                const k = Object.keys(budget).find(key => budget[key] > 0 && m.raw.includes(key));
+                if (!k) return true;
+                budget[k]--;
+                return false;
+            });
+            if (level === 'warn' && !msgs.length) level = 'ok';
+            return { level, msgs };
+        }
+
+        function subText(id, v) {
+            const d = state.data.decision;
+            switch (v.level) {
+                case 'running': return d && d.society === id ? 'En attente de ta décision' : 'En cours…';
+                case 'skipped': return 'Non sélectionnée';
+                case 'ok': return state.joinedKeys[id] && state.joinedKeys[id].length ? 'Tout est joint maintenant'
+                    : state.mode === 'full' ? 'Terminé, zip copié' : state.mode === 'attachments' ? 'Terminé, tout est joint' : 'Terminé';
+                case 'warn': return plural(v.msgs.length, 'point à vérifier', 'points à vérifier');
+                case 'error': { const e = v.msgs.find(m => m.level === 'error'); return 'Échec : ' + (e ? e.text.charAt(0).toLowerCase() + e.text.slice(1) : 'traitement interrompu'); }
+                default: return 'En attente';
+            }
+        }
+
+        // Compteurs Amazon (spec 009, F2). Free, Bouygues et Zoomalia n'ont plus de ligne : leurs problèmes
+        // restent dans le détail de la société. Sans compteurs, on garde le texte du script.
+        function amazonChips(id) {
+            const c = (state.data.counts[id] || {}).Amazon;
+            if (!c) {
+                const text = (state.data.sources[id] || {}).Amazon || state.data.amazon[id];
+                return text ? `<span class="src">Amazon</span><span class="chip">${esc(text)}</span>` : '';
+            }
+            const left = state.data.left[id] ? state.data.left[id].items.filter(it => (it.source || 'Amazon') === 'Amazon').length : (c.left || 0);
+            const a = { joined: (c.joined || 0) + (state.extra[id] || 0), partial: c.partial || 0, left, pending: state.running ? (c.pending || 0) : 0 };
+            if (!a.joined && !a.left && !a.pending) return '<span class="src">Amazon</span><span class="chip">Aucune transaction ce mois-ci</span>';
+            let h = '<span class="src">Amazon</span>';
+            if (a.joined || (!a.left && !a.pending)) h += `<span class="chip ok">${plural(a.joined, 'jointe', 'jointes')}${a.partial ? ` dont ${plural(a.partial, 'partielle', 'partielles')}` : ''}</span>`;
+            if (a.left) h += `<span class="chip warn">${a.left} sans justificatif</span>`;
+            if (a.pending) h += `<span class="chip info">${a.pending} en attente de décision</span>`;
+            return h;
+        }
+
+        // Texte avec liens cliquables (les problèmes Amazon portent l'URL de la commande).
+        function linked(text) {
+            return String(text).split(/(https:\/\/\S+)/).map(part => /^https:\/\//.test(part)
+                ? `<a href="${esc(part)}" target="_blank" rel="noopener">${part.includes('order-details') ? 'voir la commande sur Amazon' : esc(part)}</a>`
+                : esc(part)).join('');
+        }
+        function msgHtml(m) {
+            return `<li class="${m.level}">${m.level === 'error' ? I.error : I.warn}<div><div class="mt">${esc(m.text)}${m.source ? `<span class="src-tag">${m.source}</span>` : ''}</div>${m.detail ? `<div class="md">${linked(m.detail)}</div>` : ''}</div></li>`;
+        }
+
+        // Décision en attente (réouvrable) ou transactions à joindre après coup.
+        function rowAction(id) {
+            const d = state.data.decision;
+            if (state.running && d && state.sheetHidden && d.society === id) return 'reopen';
+            const left = state.data.left[id];
+            if (!state.running && left && left.items.length) return 'after';
+            return null;
+        }
+
+        // --- Liste des sociétés : les lignes sont créées une fois, puis mises à jour ---
+        const socEls = {};
+        SOCS.forEach(s => {
+            const root = document.createElement('div');
+            root.className = 'soc';
+            root.innerHTML = `<div class="soc-line"><label class="pick"><input type="checkbox" checked aria-label="Traiter ${s.name}"></label>
+                <button class="soc-row" type="button" data-soc="${s.id}">
+                    <span class="mono" style="--c:${s.color}" aria-hidden="true">${s.mono}</span>
+                    <span class="soc-main"><span class="soc-name">${s.name}</span><span class="soc-sub"></span><span class="counters"></span></span>
+                    <span class="st"></span>
+                    <span class="disc" aria-hidden="true">${I.chev}</span>
+                </button></div>
+                <div class="soc-detail"><div><ul class="msgs"></ul></div></div>`;
+            const els = { root, pick: root.querySelector('.pick'), cb: root.querySelector('input'), row: root.querySelector('.soc-row'),
+                          sub: root.querySelector('.soc-sub'), counters: root.querySelector('.counters'),
+                          st: root.querySelector('.st'), msgs: root.querySelector('.msgs') };
+            els.cb.addEventListener('change', () => { els.cb.checked ? state.picked.add(s.id) : state.picked.delete(s.id); renderAll(); });
+            els.row.addEventListener('click', () => {
+                const act = rowAction(s.id);
+                if (act === 'reopen') { reopen(); return; }
+                if (act === 'after') { openAfter(s.id); if (view(s.id).msgs.length) { state.open.add(s.id); updateSoc(s); } return; }
+                if (!view(s.id).msgs.length) return;
+                state.open.has(s.id) ? state.open.delete(s.id) : state.open.add(s.id);
+                updateSoc(s);
+            });
+            socEls[s.id] = els;
+            $('#socs').appendChild(root);
         });
 
-        // --- Mois à générer (spec 001, F6) ---
-        // 12 derniers mois + le mois en cours, refusé (A6) : le relevé Qonto
-        // d'un mois n'est publié qu'au début du mois suivant.
-        const MONTHS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
-        const monthSelect = document.getElementById('monthSelect');
-        (function buildMonths() {
-            const now = new Date();
-            for (let i = 0; i <= 12; i++) {
-                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-                const option = document.createElement('option');
-                option.value = d.getFullYear() + '_' + String(d.getMonth() + 1).padStart(2, '0');
-                option.textContent = MONTHS[d.getMonth()] + ' ' + d.getFullYear() + (i === 0 ? ' (en cours)' : '');
-                if (i === 1) option.selected = true;
-                monthSelect.appendChild(option);
-            }
-        })();
-        const monthLabel = () => monthSelect.selectedOptions[0].textContent.replace(' (en cours)', '');
-        const isCurrentMonth = () => monthSelect.selectedIndex === 0;
-        function checkMonth() {
-            document.getElementById('startBtn').setAttribute('aria-disabled', String(isCurrentMonth()));
-            document.getElementById('monthMsg').textContent = isCurrentMonth()
-                ? `Impossible de générer ${monthLabel()} : le relevé Qonto du mois n'est publié qu'au début du mois suivant.`
-                : '';
+        function updateSoc(s) {
+            const el = socEls[s.id], v = view(s.id), act = rowAction(s.id);
+            const open = state.open.has(s.id) && v.msgs.length > 0;
+            el.root.dataset.level = v.level;
+            el.root.classList.toggle('open', open);
+            el.pick.hidden = state.running;
+            el.cb.checked = state.picked.has(s.id);
+            el.row.classList.toggle('act', !!act);
+            if (act) el.row.setAttribute('aria-haspopup', 'dialog'); else el.row.removeAttribute('aria-haspopup');
+            if (v.msgs.length) el.row.setAttribute('aria-expanded', String(open)); else el.row.removeAttribute('aria-expanded');
+            el.row.tabIndex = (v.msgs.length || act) ? 0 : -1;
+            const left = state.data.left[s.id];
+            const hint = act === 'reopen' ? 'clique pour ouvrir la décision'
+                : act === 'after' ? 'clique pour joindre ' + plural(left.items.length, 'justificatif', 'justificatifs') : '';
+            setHTML(el.sub, esc(subText(s.id, v)) + (hint ? `<span class="hint-act"> · ${hint}</span>` : ''));
+            setHTML(el.counters, v.level === 'skipped' ? '' : amazonChips(s.id));
+            setHTML(el.st, I[v.level] || I.pending);
+            el.st.setAttribute('aria-label', v.level);
+            setHTML(el.msgs, v.msgs.map(msgHtml).join(''));
         }
-        monthSelect.addEventListener('change', checkMonth);
+        const renderSocs = () => SOCS.forEach(updateSoc);
 
-        async function startScript() {
-            if (isCurrentMonth()) { checkMonth(); monthSelect.focus(); return; }
+        // --- Mois, boutons de lancement, bandeau général ---
+        function checkMonth() {
+            const m = month();
+            setText($('#monthTitle'), cap(m.lower));
+            $('#nowTag').hidden = !m.current;
+            $('#prevM').disabled = state.running || sel.selectedIndex === months.length - 1;
+            $('#nextM').disabled = state.running || sel.selectedIndex === 0;
+            sel.disabled = state.running;
+            // Mois en cours : pas de message, « Générer le mois » n'est simplement pas proposée.
+            $('#rowFull').hidden = m.current;
+            const none = !state.picked.size;
+            ['#goFull', '#goAtt'].forEach(b => $(b).setAttribute('aria-disabled', String(none)));
+            if (none) setText($('#monthMsg'), 'Coche au moins une société dans la liste.');
+            else if ($('#monthMsg').dataset.own !== '1') setText($('#monthMsg'), '');
+        }
+        sel.addEventListener('change', () => { setMonthMsg(''); renderAll(); });
+        $('#prevM').addEventListener('click', () => { if (sel.selectedIndex < months.length - 1) { sel.selectedIndex++; setMonthMsg(''); renderAll(); } });
+        $('#nextM').addEventListener('click', () => { if (sel.selectedIndex > 0) { sel.selectedIndex--; setMonthMsg(''); renderAll(); } });
+        // Message du serveur (démarrage refusé) : il reste jusqu'au prochain changement.
+        function setMonthMsg(text) { $('#monthMsg').dataset.own = text ? '1' : ''; setText($('#monthMsg'), text); }
+
+        function renderBanner() {
+            const g = state.data.statuses._global_;
+            const box = $('#globalBanner');
+            const msgs = g && g.messages && (g.level === 'error' || g.level === 'warn') ? g.messages : [];
+            box.hidden = !msgs.length;
+            setHTML(box, msgs.length ? I.error + '<div>' + msgs.map(linked).join('<br>') + '</div>' : '');
+        }
+
+        // --- Progression et résultat ---
+        function renderRunState() {
+            const s = state.running && state.data.decision ? 'ask' : state.running ? 'run' : state.finished ? 'done' : 'idle';
+            const rs = $('#runState');
+            rs.dataset.s = s;
+            setText($('#runStateText'), { idle: 'Prêt', run: 'En cours', ask: 'Ta décision est attendue', done: 'Terminé' }[s]);
+        }
+
+        function renderProgress() {
+            const p = $('#progress');
+            p.hidden = !state.running;
+            $('#launch').hidden = !!state.running;
+            renderRunState();
+            if (!state.running) return;
+            const d = state.data.decision;
+            const levels = state.list.map(s => view(s.id).level);
+            let idx = d ? state.list.findIndex(s => s.id === d.society) : levels.indexOf('running');
+            if (idx < 0) idx = levels.indexOf('pending');
+            if (idx < 0) idx = state.list.length - 1;
+            const n = state.list.length;
+            setText($('#progTitle'), (state.mode === 'full' ? 'Génération de ' : 'Justificatifs de ') + state.month.lower);
+            setText($('#progSub'), `${state.list[idx].name} · ${idx + 1} sur ${n}` + (d ? ' · en attente de ta décision' : ''));
+            if (d) p.setAttribute('data-ask', ''); else p.removeAttribute('data-ask');
+            $('#reopenBtn').hidden = !(d && state.sheetHidden);
+            const done = levels.filter(l => l === 'ok' || l === 'warn' || l === 'error').length;
+            const frac = (done + (levels.includes('running') ? 0.5 : 0.1)) / n;
+            $('#progBar').style.transform = `scaleX(${Math.max(0.03, Math.min(1, frac))})`;
+        }
+
+        function renderResult() {
+            const f = state.finished, box = $('#result');
+            if (!f) { box.hidden = true; return; }
+            box.hidden = false;
+            const lv = state.list.map(s => view(s.id).level);
+            const ok = lv.filter(l => l === 'ok').length, warn = lv.filter(l => l === 'warn').length, err = lv.filter(l => l === 'error').length;
+            let title, sub, icon;
+            if (f.kind === 'halted') {
+                title = 'Arrêté à ta demande'; icon = I.error;
+                sub = (f.mode === 'full' ? `Pas de zip pour ${socName(f.haltedOn)}, et les sociétés suivantes n'ont pas été traitées.`
+                                         : 'Les sociétés suivantes n\'ont pas été traitées.')
+                    + ' Les fichiers déposés sont bien joints sur Qonto.';
+            } else if (f.kind === 'stopped') {
+                title = 'Traitement arrêté'; icon = I.error;
+                sub = 'Tu peux relancer quand tu veux : ce qui est déjà joint sur Qonto est conservé.';
+            } else {
+                title = f.mode === 'full' ? `${cap(f.month.lower)} généré` : `Justificatifs de ${f.month.lower} joints`;
+                icon = err ? I.error : warn ? I.warn : I.ok;
+                sub = [ok && `${ok} sans problème`, warn && `${warn} à vérifier`, err && `${err} en échec`].filter(Boolean).join(' · ')
+                    + (warn || err ? '. Déplie une société pour voir le détail.' : '.');
+                if (f.mode === 'full' && !err) sub += ' Les zips sont dans le dossier de chaque société.';
+            }
+            setHTML($('#resIcon'), icon); setText($('#resTitle'), title); setText($('#resSub'), sub);
+        }
+
+        function renderAll() { checkMonth(); renderSocs(); renderProgress(); renderResult(); renderBanner(); }
+
+        // --- Journal ---
+        function log(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            if (text.includes('✗') || text.startsWith('[ERREUR]')) d.className = 'err';
+            else if (text.startsWith('[ATTENTION]') || text.startsWith('⏸')) d.className = 'att';
+            const box = $('#logs');
+            const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
+            box.appendChild(d);
+            if (atBottom) box.scrollTop = box.scrollHeight;
+            state.logs++;
+            setText($('#logCount'), '· ' + plural(state.logs, 'ligne', 'lignes'));
+        }
+
+        // --- Lancement, arrêt, lecture régulière du serveur ---
+        let polling = false, pollTimer = null;
+        async function poll() {
+            if (polling) return;
+            polling = true;
+            try {
+                const data = await (await fetch('/api/logs')).json();
+                data.logs.forEach(log);
+                state.data = { statuses: data.statuses || {}, counts: data.counts || {}, sources: data.sources || {},
+                               amazon: data.amazon || {}, left: data.left || {}, decision: data.decision || null };
+                const was = state.running;
+                state.running = !!data.running;
+                syncDecision(state.data.decision);
+                if (was && !state.running) finish();
+                renderAll();
+            } catch (err) { /* le prochain tour réessaie */ }
+            polling = false;
+            if (state.running) { clearTimeout(pollTimer); pollTimer = setTimeout(poll, 300); }
+        }
+
+        function finish() {
+            closeRunSheet();
+            const halted = SOCS.find(s => ((state.data.statuses[s.id] || {}).messages || []).some(m => m.startsWith('Arrêté à ta demande')));
+            state.finished = { kind: state.userStopped ? 'stopped' : halted ? 'halted' : 'done', mode: state.mode,
+                               month: state.month, haltedOn: halted && halted.id };
+        }
+
+        async function start(mode) {
+            if (state.running) return;
+            const btn = mode === 'full' ? $('#goFull') : $('#goAtt');
+            if (btn.getAttribute('aria-disabled') === 'true') { checkMonth(); return; }
+            const m = month();
+            const list = SOCS.filter(s => state.picked.has(s.id));
+            if (!list.length) return;
             try {
                 const response = await fetch('/api/start', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ auto: true, month: monthSelect.value })
+                    body: JSON.stringify({ auto: true, month: m.value, mode, societies: list.map(s => s.id) })
                 });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
-                    document.getElementById('monthMsg').textContent = data.error || 'Démarrage refusé';
+                    setMonthMsg(data.error || 'Démarrage refusé');
                     return;
                 }
-                document.getElementById('amzLines').innerHTML = '';
-                hideDecision();
-                isRunning = true;
-                applyStatuses({});
-                document.getElementById('logsContainer').innerHTML = '';
-                updateUI();
-                poll();
-            } catch (err) {
-                console.error('Erreur:', err);
-            }
+            } catch (err) { setMonthMsg('Démarrage impossible : le serveur ne répond pas.'); return; }
+            setMonthMsg('');
+            Object.assign(state, { running: true, mode, month: m, list, finished: null, userStopped: false, sheetHidden: false,
+                                   data: emptyData(), extra: {}, joinedKeys: {}, logs: 0 });
+            Object.keys(afterChoices).forEach(k => delete afterChoices[k]);
+            state.open.clear();
+            closeRunSheet();
+            $('#logs').innerHTML = ''; setText($('#logCount'), '');
+            renderAll();
+            $('#stopBtn').focus({ preventScroll: true });
+            poll();
         }
 
         async function stopScript() {
-            try {
-                await fetch('/api/stop', { method: 'POST' });
-                isRunning = false;
-                updateUI();
-                poll();
-            } catch (err) {
-                console.error('Erreur:', err);
-            }
+            if (!state.running) return;
+            state.userStopped = true;
+            try { await fetch('/api/stop', { method: 'POST' }); } catch (err) { console.error('Erreur:', err); }
+            poll();
         }
 
-        async function poll() {
-            try {
-                const response = await fetch('/api/logs');
-                const data = await response.json();
-                const container = document.getElementById('logsContainer');
-                
-                data.logs.forEach(log => {
-                    const line = document.createElement('div');
-                    line.className = 'log-line';
+        $('#goFull').addEventListener('click', () => start('full'));
+        $('#goAtt').addEventListener('click', () => start('attachments'));
+        $('#stopBtn').addEventListener('click', stopScript);
+        $('#reopenBtn').addEventListener('click', () => reopen());
 
-                    if (log.includes('✗') || log.startsWith('[ERREUR]')) line.classList.add('error');
-                    else if (log.startsWith('[ATTENTION]') || log.includes('?')) line.classList.add('info');
-
-                    line.textContent = log;
-                    container.appendChild(line);
-                });
-
-                if (data.logs.length > 0) container.scrollTop = container.scrollHeight;
-
-                applyStatuses(data.statuses || {});
-                renderSources(data.sources, data.amazon || {});
-                renderDecision(data.decision);
-
-                isRunning = data.running;
-                updateUI();
-
-                if (isRunning) setTimeout(poll, pollInterval);
-            } catch (err) {
-                if (isRunning) setTimeout(poll, pollInterval);
-            }
-        }
-
-        // Les sociétés suivies, dans l'ordre de traitement du script.
-        const SOCIETIES = {
-            'adn-dev': 'ADN-Dev',
-            'adn-group': 'ADN-Group',
-            'solio': 'Solio'
-        };
-
-        const LEVEL_CLASSES = ['status-running', 'status-ok', 'status-warn', 'status-error'];
-
-        // Applique l'état renvoyé par le serveur : couleur de la pastille et
-        // panneau détaillant la cause exacte de chaque problème.
-        function applyStatuses(statuses) {
-            Object.keys(SOCIETIES).forEach(society => {
-                const state = statuses[society];
-                const circle = document.getElementById(society + '-status');
-                const row = circle ? circle.parentElement : null;
-                if (!circle) return;
-
-                circle.classList.remove(...LEVEL_CLASSES);
-                if (row) row.classList.remove('status-warn', 'status-error', 'has-issue');
-
-                if (!state) {
-                    circle.title = 'En attente';
-                    return;
-                }
-
-                const level = state.level;
-                if (level !== 'pending') circle.classList.add('status-' + level);
-
-                const messages = state.messages || [];
-                if (level === 'error' || level === 'warn') {
-                    if (row) row.classList.add('status-' + level, 'has-issue');
-                    circle.title = messages.join('\n');
-                } else {
-                    circle.title = level === 'ok' ? 'Terminé sans problème'
-                                 : level === 'running' ? 'Traitement en cours…'
-                                 : 'En attente';
-                }
-            });
-
-            renderIssues(statuses);
-        }
-
-        // Liste lisible des problèmes, société par société.
-        function renderIssues(statuses) {
-            const card = document.getElementById('issuesCard');
-            const list = document.getElementById('issuesList');
-            const title = document.getElementById('issuesTitle');
-
-            const groups = [];
-            // Les problèmes généraux (Gmail, date...) d'abord, puis les sociétés.
-            const order = ['_global_'].concat(Object.keys(SOCIETIES));
-            order.forEach(key => {
-                const state = statuses[key];
-                if (!state || !state.messages || !state.messages.length) return;
-                if (state.level !== 'error' && state.level !== 'warn') return;
-                groups.push({
-                    name: key === '_global_' ? 'Général' : (SOCIETIES[key] || key),
-                    level: state.level,
-                    messages: state.messages
-                });
-            });
-
-            list.innerHTML = '';
-            if (!groups.length) {
-                card.classList.add('hidden');
-                return;
-            }
-
-            const errorCount = groups.filter(g => g.level === 'error').length;
-            title.textContent = errorCount
-                ? `Problèmes détectés (${errorCount} société(s) en échec)`
-                : 'Points à vérifier';
-
-            groups.forEach(group => {
-                const block = document.createElement('div');
-                block.className = 'issue-group' + (group.level === 'warn' ? ' warn' : '');
-
-                const head = document.createElement('div');
-                head.className = 'issue-society';
-                head.textContent = (group.level === 'error' ? '✗ ' : '⚠ ') + group.name;
-                block.appendChild(head);
-
-                const ul = document.createElement('ul');
-                ul.className = 'issue-list';
-                group.messages.forEach(message => {
-                    const li = document.createElement('li');
-                    appendLinked(li, message);
-                    ul.appendChild(li);
-                });
-                block.appendChild(ul);
-
-                list.appendChild(block);
-            });
-
-            card.classList.remove('hidden');
-        }
-
-        // Texte avec liens cliquables (les problèmes Amazon portent l'URL de la commande).
-        function appendLinked(parent, text) {
-            text.split(/(https:\/\/\S+)/).forEach(part => {
-                if (/^https:\/\//.test(part)) {
-                    const a = document.createElement('a');
-                    a.href = part; a.target = '_blank'; a.rel = 'noopener';
-                    a.textContent = part.includes('order-details') ? 'voir la commande sur Amazon' : part;
-                    parent.appendChild(a);
-                } else {
-                    parent.appendChild(document.createTextNode(part));
-                }
-            });
-        }
-
-        // --- Une ligne par source (Amazon, Bouygues, Free) et par société ---
-        const SOURCES = ['Amazon', 'Bouygues', 'Free', 'Zoomalia'];
-        function renderSources(sources, amazon) {
-            // Ancien format (Amazon seul) si le lanceur ne donne pas encore `sources`.
-            if (!sources) sources = Object.fromEntries(Object.entries(amazon).map(([s, t]) => [s, { Amazon: t }]));
-            const box = document.getElementById('amzLines');
-            box.innerHTML = '';
-            Object.keys(SOCIETIES).forEach(society => {
-                const lines = sources[society] || {};
-                [...SOURCES, ...Object.keys(lines).filter(x => !SOURCES.includes(x))].forEach(source => {
-                    if (!lines[source]) return;
-                    const line = document.createElement('div');
-                    line.append(source + ' · ' + SOCIETIES[society] + ' : ');
-                    const b = document.createElement('b');
-                    b.textContent = lines[source];
-                    line.appendChild(b);
-                    box.appendChild(line);
-                });
-            });
-        }
-
-        // --- Carte « Justificatifs manquants » : Amazon (spec 001), Bouygues et Free (spec 002), fichiers et arrêt (spec 003) ---
-        let shownDecision = null;
-        let decisionItems = [];
-        const choices = {};        // {id de transaction: {found, retry, files: [{fileId, name, size}]}}
+        // --- Feuille « Justificatifs manquants » (specs 001 à 003, 009) ---
+        // Deux usages : la décision en cours (le script attend) et, le traitement fini, les transactions
+        // restées sans justificatif, où l'on ne peut que joindre un fichier (F4).
+        const sheet = $('#sheet'), scrim = $('#scrim');
+        const sh = { mode: 'run', soc: null, id: null, items: [] };
+        let choices = {};          // {id de transaction: {found, retry, files: [{fileId, name, size}], refused}}
+        const afterChoices = {};   // {société: choices} conservés entre deux ouvertures de la feuille après coup
         let uploading = [];        // envois en cours : « Continuer » les attend
-        const UPLOAD_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>';
+        let sheetTok = 0, lastFocus = null;
         const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
-
-        function hideDecision() {
-            shownDecision = null;
-            decisionItems = [];
-            document.getElementById('decisionCard').classList.add('hidden');
-        }
-
         const fileSize = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' Ko'
             : (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo';
-        const shortDate = item => item.date.slice(0, 5);
-        const txLabel = item => `${item.source || 'Amazon'} ${item.amount} du ${shortDate(item)}`;
+        const txLabel = item => `${item.source || 'Amazon'} ${item.amount} du ${item.date.slice(0, 5)}`;
         const isMissing = item => { const c = choices[item.id]; return !c.found && !c.files.length; };
+        const nodeOf = item => document.querySelector(`#txList .tx[data-id="${item.id}"]`);
+        const sheetOpen = () => !sheet.hidden;
 
-        function stateBadge(item) {
-            const c = choices[item.id];
-            if (c.retry) return ['retry', 'à rechercher'];
-            if (!isMissing(item)) return ['done', 'justifiée'];
-            return ['miss', 'manquante'];
+        function showSheet() {
+            sheetTok++;
+            if (!sheetOpen()) lastFocus = document.activeElement;
+            sheet.hidden = false; scrim.hidden = false;
+            $('#main').inert = true; document.querySelector('.bar').inert = true;
+            requestAnimationFrame(() => { sheet.classList.add('on'); scrim.classList.add('on'); });
+            setTimeout(() => $('#sheetTitle').focus({ preventScroll: true }), 60);
+        }
+        function hideSheet() {
+            if (!sheetOpen()) return;
+            sheet.classList.remove('on'); scrim.classList.remove('on');
+            $('#main').inert = false; document.querySelector('.bar').inert = false;
+            const tok = ++sheetTok;
+            setTimeout(() => { if (tok === sheetTok) { sheet.hidden = true; scrim.hidden = true; } }, 300);
+            if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+        }
+        // La décision n'est plus attendue (réponse envoyée, arrêt, nouveau lancement) : on referme sans répondre.
+        function closeRunSheet() {
+            if (sh.mode === 'run') { hideSheet(); state.sheetHidden = false; }
         }
 
-        function nodeOf(item) { return document.querySelector(`#decisionList .tx[data-id="${item.id}"]`); }
+        // F3 : fermer ne répond pas, le script reste en attente ; on rouvre depuis la progression ou la société.
+        function closeSheet() {
+            if (!sheetOpen() || state.sending) return;      // envoi après coup en cours : on attend sa réponse
+            hideSheet();
+            if (sh.mode === 'run' && state.data.decision) { state.sheetHidden = true; renderAll(); }
+        }
+        function reopen() {
+            if (!state.data.decision) return;
+            state.sheetHidden = false;
+            showSheet();
+            renderAll();
+        }
+        $('#sheetClose').addEventListener('click', closeSheet);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) { e.preventDefault(); closeSheet(); } });
+
+        let lastAnswered = null;
+        function syncDecision(d) {
+            if (!d) {
+                if (sh.mode === 'run' && sh.id) { sh.id = null; hideSheet(); state.sheetHidden = false; }
+                return;
+            }
+            if (sh.mode === 'run' && sh.id === d.id) return;
+            if (d.id === lastAnswered) return;               // lecture de /api/logs partie avant la réponse
+            Object.assign(sh, { mode: 'run', soc: d.society, id: d.id, items: d.items });
+            choices = {};
+            fillSheet(d.period, false);
+            state.sheetHidden = false;
+            showSheet();
+        }
+
+        function openAfter(id) {
+            const left = state.data.left[id];
+            if (state.running || state.sending || !left || !left.items.length) return;
+            Object.assign(sh, { mode: 'after', soc: id, id: 'left-' + id, items: left.items });
+            choices = afterChoices[id] = afterChoices[id] || {};
+            fillSheet(left.period, true);
+            showSheet();
+        }
+
+        function fillSheet(period, after) {
+            uploading = [];
+            sh.items.forEach(it => { if (!choices[it.id]) choices[it.id] = { found: false, retry: false, files: [], refused: '' }; });
+            setText($('#sheetTitle'), `Justificatifs manquants · ${socName(sh.soc)} · ${period}`);
+            const n = sh.items.length;
+            setText($('#sheetIntro'), after
+                ? `${plural(n, 'transaction', 'transactions')} toujours sans justificatif. Dépose le fichier, il part directement sur Qonto.`
+                : `${plural(n, 'transaction', 'transactions')} de ${period} sans facture trouvée. Joins le fichier si tu l'as, sinon décide en bas. Tu peux fermer et revenir : le traitement t'attend.`);
+            const note = $('#sheetNote');
+            note.hidden = !(after && state.finished && state.finished.mode === 'full' && state.finished.kind === 'done');
+            note.textContent = 'Le zip de ce mois est déjà fait : régénère le mois pour y faire entrer ces fichiers.';
+            setText($('#sheetRefuse'), '');
+            const box = $('#txList');
+            box.innerHTML = '';
+            sh.items.forEach(it => { box.appendChild(buildTx(it, after)); refreshTx(it); });
+            [$('#goBtn'), $('#haltBtn')].forEach(b => b.setAttribute('aria-disabled', 'false'));
+            box.inert = false;
+            refreshFoot();
+        }
+
+        function buildTx(item, after) {
+            const c = choices[item.id];
+            const tx = document.createElement('article');
+            tx.className = 'tx'; tx.dataset.id = item.id;
+            const linkList = item.links ? item.links.map(l => [l.href, l.label]) :
+                [[item.orderUrl, item.order ? 'Voir la commande sur Amazon' : 'Voir mes commandes Amazon'],
+                 [item.askUrl, 'Demander une facture']];
+            tx.innerHTML = `
+                <div class="tx-head">
+                    <div class="tx-id"><span class="tx-src">${esc(item.source || 'Amazon')}</span><span class="tx-ref">${esc(item.ref || (item.order ? 'Commande ' + item.order : 'Commande inconnue'))}</span><span class="tx-date">le ${esc(item.date)}</span></div>
+                    <div class="tx-right"><span class="tx-amt">${esc(item.amount)}</span><span class="badge"></span></div>
+                </div>
+                <p class="tx-cause ${item.severity === 'partial' ? 'partial' : item.severity === 'missing' ? 'missing' : ''}">${esc(item.cause)}</p>
+                <div class="tx-links">${linkList.filter(l => l[0]).map(([h, l]) => `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(l)}${I.out}</a>`).join('')}</div>
+                <div class="tx-actions" role="group" aria-label="Actions pour ${esc(txLabel(item))}"></div>
+                <ul class="tx-files"></ul>
+                <p class="tx-refused" role="alert"></p>
+                <div class="tx-drop">ou glisse ici un PDF, JPG ou PNG (15 Mo max)</div>`;
+            const group = tx.querySelector('.tx-actions');
+            const toggle = (text, kind, icon, fn) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'tg'; b.dataset.kind = kind;
+                b.setAttribute('aria-pressed', 'false');
+                b.innerHTML = I.check + icon + `<span>${esc(text)}</span>`;
+                b.addEventListener('click', fn); group.appendChild(b);
+            };
+            if (!after && item.choices.includes('attach')) toggle(item.attachLabel || 'Joindre la facture trouvée', 'found', I.doc, () => {
+                c.found = !c.found;
+                if (c.found) c.retry = false;
+                refreshTx(item); refreshFoot();
+            });
+            const label = document.createElement('label');
+            label.className = 'tg';
+            label.innerHTML = I.up + '<span>Joindre un fichier</span>';
+            const input = document.createElement('input');
+            input.type = 'file'; input.className = 'vh'; input.multiple = true; input.accept = FILE_ACCEPT;
+            input.addEventListener('change', () => { const picked = [...input.files]; input.value = ''; addFiles(item, picked); });
+            label.appendChild(input);
+            group.appendChild(label);
+            if (!after && item.choices.includes('retry')) toggle('Réessayer', 'retry', I.retry, async () => {
+                c.retry = !c.retry;
+                if (c.retry) { c.found = false; await discardFiles(c); c.refused = ''; }
+                refreshTx(item); refreshFoot();
+            });
+            tx.addEventListener('dragover', e => { e.preventDefault(); tx.classList.add('drag'); });
+            tx.addEventListener('dragleave', e => { if (!tx.contains(e.relatedTarget)) tx.classList.remove('drag'); });
+            tx.addEventListener('drop', e => { e.preventDefault(); tx.classList.remove('drag'); addFiles(item, [...e.dataTransfer.files]); });
+            return tx;
+        }
 
         function refreshTx(item) {
             const tx = nodeOf(item);
             if (!tx) return;
             const c = choices[item.id];
-            const [cls, text] = stateBadge(item);
-            const badge = tx.querySelector('.tx-state');
-            badge.className = 'tx-state ' + cls;
-            badge.textContent = text;
+            const [cls, text] = c.retry ? ['retry', 'à rechercher'] : !isMissing(item) ? ['done', 'justifiée'] : ['miss', 'manquante'];
+            const badge = tx.querySelector('.badge');
+            badge.className = 'badge ' + cls; badge.textContent = text;
             tx.querySelector('.tx-cause').classList.toggle('solved', !isMissing(item));
-            tx.querySelectorAll('.tx-choices button[data-kind]').forEach(b =>
-                b.setAttribute('aria-pressed', String(b.dataset.kind === 'found' ? c.found : c.retry)));
-            tx.querySelector('.tx-choices label span').textContent = c.files.length ? 'Ajouter un fichier' : 'Joindre un fichier';
+            tx.querySelectorAll('.tg[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === 'found' ? c.found : c.retry)));
+            tx.querySelector('label.tg span').textContent = c.files.length ? 'Ajouter un fichier' : 'Joindre un fichier';
             const list = tx.querySelector('.tx-files');
             list.innerHTML = '';
             c.files.forEach(file => {
                 const li = document.createElement('li');
-                const name = document.createElement('span');
-                name.className = 'fn'; name.textContent = file.name; name.title = file.name;
-                const size = document.createElement('span');
-                size.className = 'fs'; size.textContent = fileSize(file.size);
+                li.innerHTML = `${I.doc}<span class="fn" title="${esc(file.name)}">${esc(file.name)}</span><span class="fs">${fileSize(file.size)}</span>`;
                 const remove = document.createElement('button');
                 remove.type = 'button'; remove.textContent = 'Retirer';
                 remove.setAttribute('aria-label', 'Retirer ' + file.name);
                 remove.addEventListener('click', () => removeFile(item, file));
-                li.append(name, size, remove);
+                li.appendChild(remove);
                 list.appendChild(li);
             });
             tx.querySelector('.tx-refused').textContent = c.refused || '';
         }
 
         function refreshFoot() {
-            const missing = decisionItems.filter(item => isMissing(item) && !choices[item.id].retry);
-            const retrying = decisionItems.filter(item => choices[item.id].retry);
-            const sum = document.getElementById('decisionSum');
-            const go = document.getElementById('decideBtn');
-            const halt = document.getElementById('haltBtn');
-            sum.className = 'd-sum';
+            const sum = $('#sum'), go = $('#goBtn'), halt = $('#haltBtn');
+            sum.className = 'sum';
             sum.innerHTML = '';
+            if (sh.mode === 'after') {
+                const ready = sh.items.filter(it => choices[it.id].files.length);
+                sum.textContent = ready.length ? `${plural(ready.length, 'transaction sera justifiée', 'transactions seront justifiées')} sur Qonto.` : 'Ajoute un fichier sur au moins une transaction.';
+                if (ready.length) sum.classList.add('ok');
+                go.textContent = 'Joindre sur Qonto'; go.setAttribute('aria-disabled', String(!ready.length));
+                halt.textContent = 'Fermer'; halt.className = 'btn plain'; halt.hidden = false;
+                return;
+            }
+            const missing = sh.items.filter(item => isMissing(item) && !choices[item.id].retry);
+            const retrying = sh.items.filter(item => choices[item.id].retry);
+            halt.textContent = 'Arrêter ici'; halt.className = 'btn danger';
             if (!missing.length && !retrying.length) {
                 sum.classList.add('ok');
                 sum.textContent = 'Tout est justifié.';
@@ -931,31 +646,19 @@
             }
             if (missing.length) {
                 const head = document.createElement('div');
-                head.textContent = `Il manquera ${missing.length} justificatif${missing.length > 1 ? 's' : ''} :`;
+                head.textContent = `Il manquera ${plural(missing.length, 'justificatif', 'justificatifs')} :`;
                 const ul = document.createElement('ul');
-                missing.forEach(item => {
-                    const li = document.createElement('li');
-                    li.textContent = txLabel(item);
-                    ul.appendChild(li);
-                });
+                missing.forEach(item => { const li = document.createElement('li'); li.textContent = txLabel(item); ul.appendChild(li); });
                 sum.append(head, ul);
             }
             if (retrying.length) {
                 const r = document.createElement('div');
-                r.className = 'd-retry';
+                r.className = 'again';
                 r.textContent = `${retrying.length} à rechercher de nouveau en continuant.`;
                 sum.appendChild(r);
             }
             go.textContent = missing.length ? `Continuer sans ${missing.length > 1 ? 'eux' : 'lui'}` : 'Continuer';
             halt.hidden = false;
-        }
-
-        function toggleButton(text, kind, onClick) {
-            const b = document.createElement('button');
-            b.type = 'button'; b.textContent = text; b.dataset.kind = kind;
-            b.setAttribute('aria-pressed', 'false');
-            b.addEventListener('click', onClick);
-            return b;
         }
 
         async function discardFiles(c) {
@@ -981,7 +684,7 @@
 
         async function sendFiles(item, files) {
             const c = choices[item.id];
-            const decisionId = shownDecision;
+            const decisionId = sh.id;
             const refusals = [];
             c.refused = '';
             for (const file of files) {
@@ -992,7 +695,7 @@
                 const { ok, data } = await fetch('/api/decision/file', { method: 'POST', body: form })
                     .then(async r => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
                     .catch(() => ({ ok: false, data: { error: `« ${file.name} » : envoi impossible.` } }));
-                if (decisionId !== shownDecision) return;      // la carte a changé entre-temps
+                if (decisionId !== sh.id) return;      // la feuille a changé entre-temps
                 if (!ok) { refusals.push(data.error || `« ${file.name} » refusé.`); continue; }
                 c.files.push({ fileId: data.fileId, name: data.name, size: data.size });
                 c.retry = false;
@@ -1002,118 +705,17 @@
             refreshTx(item); refreshFoot();
         }
 
-        function buildTx(item, single) {
-            const c = choices[item.id];
-            const tx = document.createElement('div');
-            tx.className = 'tx'; tx.dataset.id = item.id;
-            tx.innerHTML = `
-                <div class="tx-top"><span class="amt"></span><span class="tx-state"></span></div>
-                <div class="tx-date"></div>
-                <div class="tx-order"></div>
-                <div class="tx-cause"></div>
-                <div class="tx-links"></div>
-                <div class="tx-choices" role="group"></div>
-                <ul class="tx-files"></ul>
-                <p class="tx-refused" role="alert"></p>
-                <div class="tx-drop">ou glisse le fichier sur cette ligne</div>`;
-            const amt = tx.querySelector('.amt');
-            if (!single) {
-                const tag = document.createElement('span');
-                tag.className = 'src-tag';
-                tag.textContent = item.source || 'Amazon';
-                amt.appendChild(tag);
-            }
-            amt.append(item.amount);
-            tx.querySelector('.tx-date').textContent = 'le ' + item.date;
-            tx.querySelector('.tx-order').textContent = item.ref
-                || (item.order ? 'Commande ' + item.order : 'Commande inconnue');
-            const cause = tx.querySelector('.tx-cause');
-            cause.textContent = item.cause;
-            if (item.severity === 'missing') cause.classList.add('missing');
-            const links = tx.querySelector('.tx-links');
-            const linkList = item.links ? item.links.map(l => [l.href, l.label]) :
-                [[item.orderUrl, item.order ? 'Voir la commande sur Amazon' : 'Voir mes commandes Amazon'],
-                 [item.askUrl, 'Demander une facture']];
-            linkList.forEach(([href, label]) => {
-                if (!href) return;
-                const a = document.createElement('a');
-                a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label;
-                links.appendChild(a);
-            });
-            const group = tx.querySelector('.tx-choices');
-            group.setAttribute('aria-label', `Actions pour ${txLabel(item)}`);
-            if (item.choices.includes('attach')) {
-                group.appendChild(toggleButton(item.attachLabel || 'Joindre la facture trouvée', 'found', () => {
-                    c.found = !c.found;
-                    if (c.found) c.retry = false;
-                    refreshTx(item); refreshFoot();
-                }));
-            }
-            const label = document.createElement('label');
-            label.innerHTML = UPLOAD_ICON + '<span>Joindre un fichier</span>';
-            const input = document.createElement('input');
-            input.type = 'file'; input.className = 'vh'; input.multiple = true; input.accept = FILE_ACCEPT;
-            input.addEventListener('change', () => { const picked = [...input.files]; input.value = ''; addFiles(item, picked); });
-            label.appendChild(input);
-            group.appendChild(label);
-            if (item.choices.includes('retry')) {
-                group.appendChild(toggleButton('Réessayer', 'retry', async () => {
-                    c.retry = !c.retry;
-                    if (c.retry) { c.found = false; await discardFiles(c); c.refused = ''; }
-                    refreshTx(item); refreshFoot();
-                }));
-            }
-            tx.addEventListener('dragover', e => { e.preventDefault(); tx.classList.add('drag'); });
-            tx.addEventListener('dragleave', e => { if (!tx.contains(e.relatedTarget)) tx.classList.remove('drag'); });
-            tx.addEventListener('drop', e => {
-                e.preventDefault(); tx.classList.remove('drag');
-                addFiles(item, [...e.dataTransfer.files]);
-            });
-            return tx;
-        }
-
-        function renderDecision(pending) {
-            if (!pending) { if (shownDecision) hideDecision(); return; }
-            if (shownDecision === pending.id) return;
-            shownDecision = pending.id;
-            decisionItems = pending.items;
-            uploading = [];
-            Object.keys(choices).forEach(k => delete choices[k]);
-            pending.items.forEach(item => { choices[item.id] = { found: false, retry: false, files: [], refused: '' }; });
-            const society = SOCIETIES[pending.society] || pending.society;
-            const sources = [...new Set(pending.items.map(item => item.source || 'Amazon'))];
-            const single = sources.length === 1 ? sources[0] : null;
-            document.getElementById('decisionTitle').textContent =
-                `Justificatifs manquants · ${society} · ${pending.period}`;
-            const n = pending.items.length;
-            document.getElementById('decisionIntro').textContent =
-                `${n} transaction${n > 1 ? 's' : ''} de ${pending.period} sans facture trouvée. Joins le fichier si tu l'as, sinon décide en bas.`;
-            document.getElementById('decisionRefuse').textContent = '';
-            const list = document.getElementById('decisionList');
-            list.innerHTML = '';
-            pending.items.forEach(item => {
-                list.appendChild(buildTx(item, single));
-                refreshTx(item);
-            });
-            refreshFoot();
-            const buttons = [document.getElementById('decideBtn'), document.getElementById('haltBtn')];
-            buttons.forEach(b => b.setAttribute('aria-disabled', 'false'));
-            list.inert = false;
-            document.getElementById('decisionCard').classList.remove('hidden');
-            document.getElementById('decisionCard').scrollIntoView({ block: 'nearest' });
-        }
-
         async function submitDecision(action) {
-            const pendingId = shownDecision;
-            const buttons = [document.getElementById('decideBtn'), document.getElementById('haltBtn')];
-            if (buttons[0].getAttribute('aria-disabled') === 'true') return;
+            const pendingId = sh.id;
+            const buttons = [$('#goBtn'), $('#haltBtn')];
+            if ($('#goBtn').getAttribute('aria-disabled') === 'true') return;
             buttons.forEach(b => b.setAttribute('aria-disabled', 'true'));
-            const list = document.getElementById('decisionList');
+            const list = $('#txList');
             list.inert = true;                                // plus de dépôt ni de retrait pendant l'envoi
             while (uploading.length) await Promise.all(uploading.slice());   // dépôts en cours attendus
-            if (pendingId !== shownDecision) return;
+            if (pendingId !== sh.id) return;
             const items = {};
-            decisionItems.forEach(item => {
+            sh.items.forEach(item => {
                 const c = choices[item.id];
                 items[item.id] = { choice: c.found ? 'attach' : (c.retry ? 'retry' : null), files: c.files.map(f => f.fileId) };
             });
@@ -1123,40 +725,66 @@
                 body: JSON.stringify({ id: pendingId, action, items })
             }).catch(() => null);
             if (result && result.ok) {
-                hideDecision();
+                lastAnswered = pendingId;
+                sh.id = null;
+                state.data.decision = null;
+                hideSheet(); state.sheetHidden = false; renderAll();
             } else {
                 const data = result ? await result.json().catch(() => ({})) : {};
                 buttons.forEach(b => b.setAttribute('aria-disabled', 'false'));
                 list.inert = false;
-                document.getElementById('decisionRefuse').textContent = data.error || 'Réponse non transmise, réessaie.';
+                setText($('#sheetRefuse'), data.error || 'Réponse non transmise, réessaie.');
             }
         }
+
+        // F4 : les fichiers déposés partent sur Qonto ; ce qui est joint quitte la liste des manquants.
+        async function submitAfter() {
+            const go = $('#goBtn'), buttons = [go, $('#haltBtn')];
+            if (go.getAttribute('aria-disabled') === 'true') return;
+            const society = sh.soc, id = sh.id, mine = choices, its = sh.items;
+            state.sending = true;
+            buttons.forEach(b => b.setAttribute('aria-disabled', 'true'));
+            go.textContent = 'Envoi…';
+            $('#txList').inert = true;
+            while (uploading.length) await Promise.all(uploading.slice());
+            const items = {};
+            its.forEach(it => { if (mine[it.id] && mine[it.id].files.length) items[it.id] = mine[it.id].files.map(f => f.fileId); });
+            const result = await fetch('/api/attach', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ society, items })
+            }).then(async r => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
+              .catch(() => ({ ok: false, data: { error: 'Envoi impossible : le serveur ne répond pas.' } }));
+            state.sending = false;
+            const done = (result.data.ok || []).map(tid => its.find(it => it.id === tid)).filter(Boolean);
+            done.forEach(it => {
+                (state.joinedKeys[society] = state.joinedKeys[society] || []).push(itemKey(it));
+                if ((it.source || 'Amazon') === 'Amazon') state.extra[society] = (state.extra[society] || 0) + 1;
+                delete mine[it.id];
+            });
+            // Fichiers déjà partis sur Qonto d'une transaction restée incomplète : jamais renvoyés.
+            const gone = new Set(result.data.joinedFiles || []);
+            Object.values(mine).forEach(c => { c.files = c.files.filter(f => !gone.has(f.fileId)); });
+            await poll();
+            if (id !== sh.id || sh.mode !== 'after') { renderAll(); return; }                                     // journal et liste des manquants à jour
+            if (result.ok) { hideSheet(); renderAll(); return; }
+            // Échec : rien n'est retiré pour les transactions refusées ; la feuille reste ouverte avec la raison.
+            const remaining = (state.data.left[society] || { items: [] }).items;
+            if (!remaining.length) { hideSheet(); renderAll(); return; }
+            sh.items = remaining;
+            fillSheet((state.data.left[society] || {}).period || '', true);
+            setText($('#sheetRefuse'), result.data.error || 'Envoi vers Qonto refusé, réessaie.');
+        }
+
+        $('#goBtn').addEventListener('click', () => sh.mode === 'after' ? submitAfter() : submitDecision('continue'));
+        $('#haltBtn').addEventListener('click', () => sh.mode === 'after' ? closeSheet() : submitDecision('stop'));
 
         // Un fichier lâché hors d'une ligne ne doit pas remplacer l'application par le PDF.
-        document.addEventListener('dragover', e => { if (!e.target.closest || !e.target.closest('#decisionList .tx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
-        document.addEventListener('drop', e => { if (!e.target.closest || !e.target.closest('#decisionList .tx')) e.preventDefault(); });
+        document.addEventListener('dragover', e => { if (!e.target.closest || !e.target.closest('#txList .tx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+        document.addEventListener('drop', e => { if (!e.target.closest || !e.target.closest('#txList .tx')) e.preventDefault(); });
 
-        document.getElementById('decideBtn').addEventListener('click', () => submitDecision('continue'));
-        document.getElementById('haltBtn').addEventListener('click', () => submitDecision('stop'));
-
-        function updateUI() {
-            document.getElementById('startBtn').disabled = isRunning;
-            document.getElementById('stopBtn').disabled = !isRunning;
-            monthSelect.disabled = isRunning;
-
-            const dot = document.getElementById('statusDot');
-            const text = document.getElementById('statusText');
-
-            if (isRunning) {
-                dot.classList.add('running');
-                text.textContent = '● En cours...';
-            } else {
-                dot.classList.remove('running');
-                text.textContent = '● Inactif';
-            }
-        }
-
-        updateUI();
+        renderAll();
+    })();
     </script>
 </body>
 </html>

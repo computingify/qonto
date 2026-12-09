@@ -22,22 +22,37 @@ Ajouter / cocher « QontoUpdate », puis relancer l'app.
 Logs de l'app : ~/Library/Logs/QontoUpdate.log
 
 ----------------------------------------
-  Pastilles de statut par société
+  Liste des sociétés et deux actions (spec 009)
 ----------------------------------------
-Gris    : en attente
-Bleu    : traitement en cours
-Vert    : terminé sans problème
-Orange  : terminé, mais un point à vérifier
+Le mois est le titre de la fenêtre : flèches ‹ › ou clic sur le titre pour
+choisir. Le mois en cours porte la pastille « en cours » : « Générer le
+mois » n'y est pas proposée (le relevé Qonto n'est publié qu'au début du
+mois suivant), seule « Joindre les justificatifs » l'est.
+- « Générer le mois » : relevés Qonto et Bourse Direct, justificatifs, puis
+  zip copié dans le dossier de chaque société (traitement complet).
+- « Joindre les justificatifs » : factures Amazon, Bouygues, Free,
+  Zoomalia (sites) et Google, CDVI (mails) jointes sur Qonto. Ni relevé, ni
+  Bourse Direct, ni zip : elles entrent dans le zip à la prochaine génération.
+Chaque société a une case, cochée par défaut : seules les sociétés cochées
+sont traitées (« Non sélectionnée » sinon). Aucune cochée : rien ne démarre.
+
+Chaque société est une ligne avec une icône d'état :
+Cercle gris  : en attente        Sablier bleu : en cours
+Coche verte  : terminé sans problème
+Triangle orange : terminé, mais un point à vérifier
           (zip non copié car déjà présent, transaction sans
-           justificatif à ajouter à la main sur Qonto…)
-Rouge   : échec — le zip est incomplet ou n'a pas été produit
+           justificatif…)
+Croix rouge  : échec — le zip est incomplet ou n'a pas été produit
           (relevé Qonto non récupéré, API injoignable, clé
            invalide, relevé Bourse Direct introuvable, illisible ou d'un autre
            mois, mois pas encore publié, copie impossible…)
-
-Dès qu'une société est orange ou rouge, un encadré « Problèmes
-détectés » apparaît sous les pastilles et donne la cause exacte,
-avec le nom de fichier attendu quand il s'agit d'un relevé.
+Une ligne orange ou rouge se déplie au clic et donne la cause exacte, avec
+le nom de fichier attendu quand il s'agit d'un relevé. Les compteurs
+affichés sous une société sont ceux d'Amazon (jointes, sans justificatif,
+en attente de décision) ; les problèmes Free, Bouygues et Zoomalia restent
+visibles dans le détail. Les problèmes généraux (mois invalide…) sont dans
+un bandeau au-dessus de la liste. Le journal brut est replié sous la liste.
+L'apparence suit le réglage clair ou sombre du Mac.
 
 ----------------------------------------
   Relevés de compte
@@ -158,6 +173,19 @@ copié tel quel dans le zip (orange : « Justificatif joint, pas encore
 visible sur Qonto »). Les fichiers déposés vivent dans un dossier
 temporaire supprimé en fin de traitement. Correctif : un 3e justificatif
 d'une même transaction n'écrase plus le 2e dans le zip.
+
+Spec 009 : la carte est une feuille au premier plan. La croix ou Échap la
+ferme SANS répondre : le script attend toujours ; « Ouvrir la décision »
+(barre de progression) ou un clic sur la société la rouvre, choix et fichiers
+conservés.
+Joindre après coup : une fois le traitement terminé (même après « Arrêter
+ici »), une société qui a des transactions sans justificatif affiche
+« clique pour joindre N justificatifs ». Un clic ouvre la feuille : sur
+chaque transaction, « Joindre un fichier » seulement, puis « Joindre sur
+Qonto ». Ce qui est joint quitte la liste ; en cas d'échec Qonto, la raison
+s'affiche et rien n'est retiré. Après une génération complète, le zip n'est
+pas refait : régénérer le mois pour y faire entrer ces fichiers. La liste
+des manquants est gardée jusqu'au lancement suivant.
 
 ----------------------------------------
   Lancement manuel (équivalent, Terminal)

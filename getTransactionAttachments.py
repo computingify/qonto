@@ -1,4 +1,5 @@
 import datetime
+import signal
 from enum import Enum
 import shutil
 import os
@@ -14,6 +15,7 @@ import status
 import subprocess
 import traceback
 import printElement
+import decision
 from datetime import datetime, date, timedelta
 from dateutil.relativedelta import relativedelta
 
@@ -66,7 +68,27 @@ def openFileExplorer(path):
     except Exception as e:
         print(f"An error occurred: {e}")
 
-def parseMonthArg(argv, today=None):
+def parseSocietiesArg(argv):
+    """
+    Sociétés demandées par l'interface (spec 009, R6) : --societies adn-dev,solio.
+    Renvoie (liste de Society dans l'ordre habituel, None), (toutes, None) sans l'option,
+    ou (None, message) si une société est inconnue ou la liste vide.
+    """
+    if "--societies" not in argv:
+        return list(Society), None
+    index = argv.index("--societies")
+    value = argv[index + 1] if index + 1 < len(argv) else ""
+    names = [name.strip() for name in value.split(",") if name.strip()]
+    known = {society.value for society in Society}
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        return None, "Société inconnue : " + ", ".join(unknown)
+    if not names:
+        return None, "Aucune société sélectionnée"
+    return [society for society in Society if society.value in names], None
+
+
+def parseMonthArg(argv, today=None, allowCurrent=False):
     """
     Mois demandé par l'interface (spec 001, F6) : --month AAAA_MM.
     Renvoie (date, None), (None, None) sans l'option, ou (None, message) si le
@@ -81,8 +103,12 @@ def parseMonthArg(argv, today=None):
     if not requested:
         return None, f"Mois invalide « {value} », format attendu AAAA_MM"
     today = today or datetime.now()
-    if (requested.year, requested.month) >= (today.year, today.month):
-        label = amazon.month_label(requested.year, requested.month)
+    label = amazon.month_label(requested.year, requested.month)
+    if allowCurrent:
+        # Spec 009, R3 : joindre les justificatifs reste permis sur le mois en cours, pas sur un mois à venir.
+        if (requested.year, requested.month) > (today.year, today.month):
+            return None, f"Impossible de joindre les justificatifs de {label} : ce mois n'a pas commencé"
+    elif (requested.year, requested.month) >= (today.year, today.month):
         return None, (f"Impossible de générer {label} : le relevé Qonto du mois "
                       "n'est publié qu'au début du mois suivant")
     # Dernier jour du mois, comme getLastMonthDate().
@@ -96,6 +122,80 @@ def convert_str_to_datetime(str_time):
         return result_datetime
     except ValueError:
         return None
+
+
+def processSocietyAttachments(society, lastMonth):
+    """Spec 009, F1 : seulement les justificatifs (Google, CDVI, puis Amazon et opérateurs).
+    Ni Bourse Direct, ni relevé, ni zip."""
+    report = status.Report(society)
+    status.running(society)
+    dirName = lastMonth.strftime("%Y_%m_") + society
+    qontoClient = buildQonto(dirName, lastMonth, society)
+    try:
+        qontoClient.addMissingAttachment()
+        qontoClient.addSourceAttachments()
+        report.absorb(qontoClient.report)
+    except sources.StopRequested as stop:
+        report.absorb(qontoClient.report)
+        detail = "il manque : " + ", ".join(stop.missing) if stop.missing else ""
+        if stop.files_joined:
+            detail += f"{' ' if detail else ''}({stop.files_joined} fichier(s) joint(s) sur Qonto avant l'arrêt)"
+        report.error("Arrêté à ta demande", detail)
+        stop.report = report
+        raise
+    return report
+
+
+ATTACHED_FILE_PREFIX = "@@ATTACHED_FILE|"
+
+
+def attachAfter(argv):
+    """
+    Spec 009, F4 : `--attach <société> <fichier json>`. Le fichier contient {id de transaction: [chemins]}
+    (des fichiers déposés dans le dossier d'uploads). Joint chacun sur Qonto et publie
+    @@ATTACHED|{"ok": [ids], "failed": {id: message}} avant de rendre 0 (tout joint) ou 1.
+    """
+    index = argv.index("--attach")
+    name = argv[index + 1] if index + 1 < len(argv) else ""
+    path = argv[index + 2] if index + 2 < len(argv) else ""
+    known = {society.value: society for society in Society}
+    if name not in known:
+        print(f"ERROR Société inconnue : {name}")
+        return 1
+    try:
+        with open(path, encoding="utf-8") as handle:
+            wanted = json.load(handle)
+    except (OSError, ValueError) as e:
+        print(f"ERROR Fichier des justificatifs illisible : {e}")
+        return 1
+    qontoClient = buildQonto("", datetime.now(), known[name])
+    done, failed = [], {}
+    try:
+        for transactionId, paths in wanted.items():
+            for filePath in paths:
+                if not decision.inside_uploads(filePath):
+                    failed[transactionId] = "Fichier refusé : hors du dossier des fichiers déposés"
+                    continue
+                fileName = os.path.basename(filePath)
+                before = len(qontoClient.report.errors)
+                try:
+                    joined = qontoClient.addAttachment(transactionId, filePath, fileName, f"{name} · {fileName}")
+                except Exception as e:  # réseau coupé, délai dépassé : les fichiers suivants sont quand même tentés
+                    joined, error = False, f"Envoi de « {fileName} » impossible ({type(e).__name__}: {e})"
+                else:
+                    error = (qontoClient.report.errors[before:] or [f"Envoi de « {fileName} » refusé par Qonto"])[-1]
+                if joined:
+                    # Publié aussitôt : même si la suite échoue ou si le lanceur coupe le script,
+                    # ce fichier ne sera jamais renvoyé (pas de doublon sur Qonto).
+                    print(ATTACHED_FILE_PREFIX + json.dumps({"transaction": transactionId, "path": filePath},
+                                                            ensure_ascii=False), flush=True)
+                else:
+                    failed[transactionId] = error
+            if transactionId not in failed:
+                done.append(transactionId)
+    finally:
+        print("@@ATTACHED|" + json.dumps({"ok": done, "failed": failed}, ensure_ascii=False), flush=True)
+    return 0 if not failed else 1
 
 
 def processSociety(society, lastMonth, interactive):
@@ -206,6 +306,10 @@ def printSummary(reports):
 def main(argv):
 
     interactive = not ("--noGui" in argv)
+    attachmentsOnly = "--attachments-only" in argv
+
+    if "--attach" in argv:
+        return attachAfter(argv)
 
     if "update" in argv:
         print('============ LAUNCH only UPDATE ==============')
@@ -213,11 +317,17 @@ def main(argv):
         dirName = date.strftime("%Y_%m")
         buildQonto(dirName, date, Society.ADN_DEV).addMissingAttachment()
     else:
-        print('============ LAUNCH the COMPLET generation ==============')
+        print('============ LAUNCH only the ATTACHMENTS ==============' if attachmentsOnly
+              else '============ LAUNCH the COMPLET generation ==============')
+        societies, societiesError = parseSocietiesArg(argv)
+        if societiesError:
+            print(f"ERROR {societiesError}")
+            status.emit(status.GLOBAL, status.Level.ERROR, [societiesError])
+            return 1
         for society in Society:
-            status.emit(society, status.Level.PENDING)
+            status.emit(society, status.Level.PENDING if society in societies else status.Level.SKIPPED)
 
-        requestedMonth, monthError = parseMonthArg(argv)
+        requestedMonth, monthError = parseMonthArg(argv, allowCurrent=attachmentsOnly)
         if monthError:
             print(f"ERROR {monthError}")
             status.emit(status.GLOBAL, status.Level.ERROR, [monthError])
@@ -240,7 +350,7 @@ def main(argv):
         # Handle all society
         reports = []
         stoppedOn = None
-        for society in Society:
+        for society in societies:
             if stoppedOn:
                 # « Arrêter ici » : les sociétés suivantes ne sont pas traitées.
                 report = status.Report(society)
@@ -250,7 +360,8 @@ def main(argv):
                 continue
             print(f'>>>>>>>>>>>> START PROCESS for {society} <<<<<<<<<<<<')
             try:
-                report = processSociety(society, lastMonth, interactive)
+                report = (processSocietyAttachments(society, lastMonth) if attachmentsOnly
+                          else processSociety(society, lastMonth, interactive))
             except sources.StopRequested as stop:
                 stoppedOn = society
                 report = stop.report or status.Report(society)
@@ -281,5 +392,14 @@ def main(argv):
 
     # print(json.dumps(response, indent=2))
 
+def _stop_on_sigterm(_signum, _frame):
+    """« Arrêter » du lanceur envoie SIGTERM : on lève une exception pour que les `finally`
+    s'exécutent, notamment la ligne @@LEFT des transactions laissées (spec 009, F4)."""
+    raise SystemExit(143)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    signal.signal(signal.SIGTERM, _stop_on_sigterm)
+    code = main(sys.argv[1:])
+    if "--attach" in sys.argv:
+        sys.exit(code or 0)

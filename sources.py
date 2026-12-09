@@ -167,6 +167,8 @@ class Step:
         self.ask = ask
         self.transactions = transactions or []
         self.left_ids = set()           # restées sans justificatif : signalées ici
+        self.left_items = {}            # {id: élément de décision} de ces transactions (spec 009, F4)
+        self.asking = {}                # {id: élément} de la décision en cours : laissés si le script est arrêté
         self.joined = 0
         self.uploaded = {}              # {id de transaction: [fichiers déposés joints]} (spec 003)
         self.files_joined = 0
@@ -252,7 +254,8 @@ class Step:
 
     def pending_summary(self, pending_count):
         decision.summary(self.society, f"{self.joined} jointe(s) · {pending_count} décision(s) en attente",
-                         source=self.source)
+                         source=self.source, joined=self.joined, partial=self.partial,
+                         left=len(self.left_ids), pending=pending_count)
 
     def finish(self):
         self.check_existing()
@@ -262,7 +265,8 @@ class Step:
         text += f" · {len(self.left_ids)} sans justificatif"
         text += self.extra_summary()
         if self.has_activity():
-            decision.summary(self.society, text, source=self.source)
+            decision.summary(self.society, text, source=self.source, joined=self.joined,
+                             partial=self.partial, left=len(self.left_ids), pending=0)
         print(f"{self.source} : {text}")
         return self.joined
 
@@ -316,16 +320,23 @@ def run_steps(society, period, steps, ask=decision.ask):
             item = step.decision_item(transaction, found)
             item.setdefault("source", step.source)
             items.append(item)
+        item_of = {id(entry): item for entry, item in zip(pending, items)}
+        for (step, transaction, _found), item in zip(pending, items):
+            step.asking[transaction["id"]] = item
         action, answers = read_answer(ask(society, period, items))
         stopping = action == decision.STOP
         retry = []
         missing = []
-        for step, transaction, found in pending:
+        for entry in pending:
+            step, transaction, found = entry
             choice, files = answers.get(transaction["id"], (None, []))
             if step.resolve(transaction, found, choice, files, may_retry=not stopping):
                 retry.append((step, transaction))
             elif transaction["id"] in step.left_ids:
                 missing.append(missing_label(step, transaction))
+                step.left_items[transaction["id"]] = item_of[id(entry)]
+        for step in steps:
+            step.asking.clear()
         if stopping:
             for step in steps:          # récap par source, même à l'arrêt
                 step.finish()

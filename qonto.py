@@ -11,6 +11,7 @@ import status
 import uuid
 import amazon
 import sources
+import decision
 import telecom
 import zoomalia
 from datetime import datetime, date
@@ -332,7 +333,21 @@ class Qonto:
             zoomalia.ZoomaliaStep(Qonto.society, year, month, attach, self.report,
                                   transactions=transactions, names_of=names_of, other_names=other_zoomalia_names),
         ]
-        sources.run_steps(getattr(Qonto.society, "value", Qonto.society), sources.month_label(year, month), steps)
+        society = getattr(Qonto.society, "value", Qonto.society)
+        period = sources.month_label(year, month)
+        try:
+            sources.run_steps(society, period, steps)
+        finally:
+            # Spec 009, F4 : ce qui reste sans justificatif (arrêt compris), pour joindre après coup.
+            # Une décision encore ouverte au moment d'un arrêt laisse aussi ses transactions.
+            left = {}
+            for step in steps:
+                for transactionId in sorted(step.left_ids):
+                    if transactionId in step.left_items:
+                        left[transactionId] = step.left_items[transactionId]
+                for transactionId, item in step.asking.items():
+                    left.setdefault(transactionId, item)
+            decision.left(society, period, list(left.values()))
         for step in steps:
             for transactionId, paths in step.uploaded.items():
                 joined = self.uploaded.setdefault(transactionId, [])

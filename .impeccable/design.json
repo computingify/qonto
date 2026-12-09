@@ -1,0 +1,1099 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T07:52:27+00:00",
+  "title": "Design System: QontoUpdate",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Gris fenêtre",
+        "canonical": "#f5f5f7",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242425",
+          "#3f3f41",
+          "#5d5d5f",
+          "#7d7d7f",
+          "#9e9ea0",
+          "#c4c4c6",
+          "#eeeef0"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Gris fenêtre (sombre)",
+        "canonical": "#1c1c1e",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242426",
+          "#3f3f42",
+          "#5d5d60",
+          "#7d7d7f",
+          "#9e9ea1",
+          "#c4c4c6",
+          "#eeeef1"
+        ]
+      },
+      "cell": {
+        "role": "neutral",
+        "displayName": "Cellule",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "cell-dark": {
+        "role": "neutral",
+        "displayName": "Cellule (sombre)",
+        "canonical": "#2c2c2e",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242426",
+          "#3f3f42",
+          "#5d5d60",
+          "#7d7d7f",
+          "#9e9ea0",
+          "#c4c4c6",
+          "#eeeef1"
+        ]
+      },
+      "elev": {
+        "role": "neutral",
+        "displayName": "Surface élevée",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "elev-dark": {
+        "role": "neutral",
+        "displayName": "Surface élevée (sombre)",
+        "canonical": "#323234",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242426",
+          "#3f3f41",
+          "#5d5d5f",
+          "#7d7d7f",
+          "#9e9ea0",
+          "#c4c4c6",
+          "#eeeef1"
+        ]
+      },
+      "fill": {
+        "role": "neutral",
+        "displayName": "Remplissage",
+        "canonical": "rgba(118,118,128,.12)",
+        "tonalRamp": [
+          "#0a0a11",
+          "#23232b",
+          "#3f3f48",
+          "#5d5d66",
+          "#7c7c86",
+          "#9d9da8",
+          "#c3c3ce",
+          "#ededf9"
+        ]
+      },
+      "fill-dark": {
+        "role": "neutral",
+        "displayName": "Remplissage (sombre)",
+        "canonical": "rgba(118,118,128,.24)",
+        "tonalRamp": [
+          "#0a0a11",
+          "#23232b",
+          "#3f3f48",
+          "#5d5d66",
+          "#7c7c86",
+          "#9d9da8",
+          "#c3c3ce",
+          "#ededf9"
+        ]
+      },
+      "fill-2": {
+        "role": "neutral",
+        "displayName": "Remplissage léger",
+        "canonical": "rgba(118,118,128,.07)",
+        "tonalRamp": [
+          "#0a0a11",
+          "#23232b",
+          "#3f3f48",
+          "#5d5d66",
+          "#7c7c86",
+          "#9d9da8",
+          "#c3c3ce",
+          "#ededf9"
+        ]
+      },
+      "fill-2-dark": {
+        "role": "neutral",
+        "displayName": "Remplissage léger (sombre)",
+        "canonical": "rgba(118,118,128,.14)",
+        "tonalRamp": [
+          "#0a0a11",
+          "#23232b",
+          "#3f3f48",
+          "#5d5d66",
+          "#7c7c86",
+          "#9d9da8",
+          "#c3c3ce",
+          "#ededf9"
+        ]
+      },
+      "label": {
+        "role": "neutral",
+        "displayName": "Label",
+        "canonical": "#1d1d1f",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242426",
+          "#3f3f42",
+          "#5d5d60",
+          "#7d7d7f",
+          "#9e9ea1",
+          "#c4c4c6",
+          "#eeeef1"
+        ]
+      },
+      "label-dark": {
+        "role": "neutral",
+        "displayName": "Label (sombre)",
+        "canonical": "#f5f5f7",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242425",
+          "#3f3f41",
+          "#5d5d5f",
+          "#7d7d7f",
+          "#9e9ea0",
+          "#c4c4c6",
+          "#eeeef0"
+        ]
+      },
+      "label-2": {
+        "role": "neutral",
+        "displayName": "Label secondaire",
+        "canonical": "#6e6e73",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242428",
+          "#3f3f44",
+          "#5d5d62",
+          "#7d7d82",
+          "#9e9ea3",
+          "#c3c3c9",
+          "#eeeef4"
+        ]
+      },
+      "label-2-dark": {
+        "role": "neutral",
+        "displayName": "Label secondaire (sombre)",
+        "canonical": "#aeaeb2",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242427",
+          "#3f3f43",
+          "#5d5d61",
+          "#7d7d80",
+          "#9e9ea2",
+          "#c4c4c8",
+          "#eeeef2"
+        ]
+      },
+      "label-3": {
+        "role": "neutral",
+        "displayName": "Label tertiaire",
+        "canonical": "#747479",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242428",
+          "#3f3f44",
+          "#5d5d62",
+          "#7d7d82",
+          "#9e9ea3",
+          "#c3c3c9",
+          "#eeeef3"
+        ]
+      },
+      "label-3-dark": {
+        "role": "neutral",
+        "displayName": "Label tertiaire (sombre)",
+        "canonical": "#a1a1a6",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242427",
+          "#3f3f43",
+          "#5d5d62",
+          "#7d7d81",
+          "#9e9ea3",
+          "#c3c3c9",
+          "#eeeef3"
+        ]
+      },
+      "sep": {
+        "role": "neutral",
+        "displayName": "Séparateur",
+        "canonical": "rgba(60,60,67,.14)",
+        "tonalRamp": [
+          "#0b0a10",
+          "#23232a",
+          "#3f3f46",
+          "#5d5d64",
+          "#7c7c84",
+          "#9d9da6",
+          "#c3c3cc",
+          "#ededf6"
+        ]
+      },
+      "sep-dark": {
+        "role": "neutral",
+        "displayName": "Séparateur (sombre)",
+        "canonical": "rgba(84,84,88,.55)",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242427",
+          "#3f3f43",
+          "#5d5d61",
+          "#7d7d81",
+          "#9e9ea2",
+          "#c3c3c8",
+          "#eeeef3"
+        ]
+      },
+      "sep-strong": {
+        "role": "neutral",
+        "displayName": "Séparateur appuyé",
+        "canonical": "rgba(60,60,67,.3)",
+        "tonalRamp": [
+          "#0b0a10",
+          "#23232a",
+          "#3f3f46",
+          "#5d5d64",
+          "#7c7c84",
+          "#9d9da6",
+          "#c3c3cc",
+          "#ededf6"
+        ]
+      },
+      "sep-strong-dark": {
+        "role": "neutral",
+        "displayName": "Séparateur appuyé (sombre)",
+        "canonical": "rgba(120,120,128,.6)",
+        "tonalRamp": [
+          "#0b0a10",
+          "#23232a",
+          "#3f3f46",
+          "#5d5d64",
+          "#7c7c84",
+          "#9d9da6",
+          "#c3c3cc",
+          "#ededf7"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Bleu système",
+        "canonical": "#0071e3",
+        "tonalRamp": [
+          "#07005a",
+          "#00027e",
+          "#0033a2",
+          "#0057c7",
+          "#147aec",
+          "#409dff",
+          "#68c5ff",
+          "#93f1ff"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Bleu système (sombre)",
+        "canonical": "#0b74e5",
+        "tonalRamp": [
+          "#06005a",
+          "#00047d",
+          "#0033a1",
+          "#0057c6",
+          "#167aeb",
+          "#429dff",
+          "#69c5ff",
+          "#94f1ff"
+        ]
+      },
+      "accent-text": {
+        "role": "primary",
+        "displayName": "Bleu texte",
+        "canonical": "#0066cc",
+        "tonalRamp": [
+          "#030053",
+          "#000e76",
+          "#003699",
+          "#0059be",
+          "#247be3",
+          "#4a9eff",
+          "#71c6ff",
+          "#9bf1ff"
+        ]
+      },
+      "accent-text-dark": {
+        "role": "primary",
+        "displayName": "Bleu texte (sombre)",
+        "canonical": "#64b2ff",
+        "tonalRamp": [
+          "#000041",
+          "#001f61",
+          "#003f83",
+          "#0060a6",
+          "#3181ca",
+          "#55a3ef",
+          "#7ccaff",
+          "#a6f5ff"
+        ]
+      },
+      "accent-fill": {
+        "role": "primary",
+        "displayName": "Voile bleu",
+        "canonical": "rgba(0,113,227,.1)",
+        "tonalRamp": [
+          "#07005a",
+          "#00027e",
+          "#0033a2",
+          "#0057c7",
+          "#147aec",
+          "#409dff",
+          "#68c5ff",
+          "#93f1ff"
+        ]
+      },
+      "accent-fill-dark": {
+        "role": "primary",
+        "displayName": "Voile bleu (sombre)",
+        "canonical": "rgba(10,132,255,.18)",
+        "tonalRamp": [
+          "#08005d",
+          "#000080",
+          "#0032a5",
+          "#0056ca",
+          "#0079f0",
+          "#379dff",
+          "#61c5ff",
+          "#8df1ff"
+        ]
+      },
+      "green": {
+        "role": "secondary",
+        "displayName": "Vert succès (texte)",
+        "canonical": "#1d7f37",
+        "tonalRamp": [
+          "#001600",
+          "#003300",
+          "#005104",
+          "#02712a",
+          "#36934a",
+          "#5bb66b",
+          "#81dd8f",
+          "#acffb9"
+        ]
+      },
+      "green-dark": {
+        "role": "secondary",
+        "displayName": "Vert succès (texte) (sombre)",
+        "canonical": "#32d74b",
+        "tonalRamp": [
+          "#001800",
+          "#003600",
+          "#005600",
+          "#007700",
+          "#009919",
+          "#30bd44",
+          "#60e56b",
+          "#8eff96"
+        ]
+      },
+      "green-icon": {
+        "role": "secondary",
+        "displayName": "Vert succès (icône)",
+        "canonical": "#28b350",
+        "tonalRamp": [
+          "#001800",
+          "#003600",
+          "#005500",
+          "#00760b",
+          "#009836",
+          "#35bb58",
+          "#63e37e",
+          "#91ffa7"
+        ]
+      },
+      "green-icon-dark": {
+        "role": "secondary",
+        "displayName": "Vert succès (icône) (sombre)",
+        "canonical": "#32d74b",
+        "tonalRamp": [
+          "#001800",
+          "#003600",
+          "#005600",
+          "#007700",
+          "#009919",
+          "#30bd44",
+          "#60e56b",
+          "#8eff96"
+        ]
+      },
+      "green-fill": {
+        "role": "secondary",
+        "displayName": "Voile vert",
+        "canonical": "rgba(52,199,89,.14)",
+        "tonalRamp": [
+          "#001800",
+          "#003700",
+          "#005600",
+          "#007700",
+          "#009a2b",
+          "#24bd4f",
+          "#59e576",
+          "#88ff9f"
+        ]
+      },
+      "green-fill-dark": {
+        "role": "secondary",
+        "displayName": "Voile vert (sombre)",
+        "canonical": "rgba(50,215,75,.16)",
+        "tonalRamp": [
+          "#001800",
+          "#003600",
+          "#005600",
+          "#007700",
+          "#009919",
+          "#30bd44",
+          "#60e56b",
+          "#8eff96"
+        ]
+      },
+      "orange": {
+        "role": "secondary",
+        "displayName": "Orange à vérifier (texte)",
+        "canonical": "#a95600",
+        "tonalRamp": [
+          "#2d0000",
+          "#4f0000",
+          "#712200",
+          "#944300",
+          "#b8641c",
+          "#dd8644",
+          "#ffac6b",
+          "#ffd694"
+        ]
+      },
+      "orange-dark": {
+        "role": "secondary",
+        "displayName": "Orange à vérifier (texte) (sombre)",
+        "canonical": "#ffb340",
+        "tonalRamp": [
+          "#2b0000",
+          "#4b0500",
+          "#6d2900",
+          "#8f4a00",
+          "#b26b00",
+          "#d68d00",
+          "#ffb340",
+          "#ffde70"
+        ]
+      },
+      "orange-icon": {
+        "role": "secondary",
+        "displayName": "Orange à vérifier (icône)",
+        "canonical": "#f29100",
+        "tonalRamp": [
+          "#310000",
+          "#530000",
+          "#761c00",
+          "#9a4000",
+          "#be6100",
+          "#e48400",
+          "#ffaa37",
+          "#ffd569"
+        ]
+      },
+      "orange-icon-dark": {
+        "role": "secondary",
+        "displayName": "Orange à vérifier (icône) (sombre)",
+        "canonical": "#ff9f0a",
+        "tonalRamp": [
+          "#300000",
+          "#530000",
+          "#761d00",
+          "#994100",
+          "#bd6200",
+          "#e38500",
+          "#ffab28",
+          "#ffd660"
+        ]
+      },
+      "orange-fill": {
+        "role": "secondary",
+        "displayName": "Voile orange",
+        "canonical": "rgba(255,159,10,.16)",
+        "tonalRamp": [
+          "#300000",
+          "#530000",
+          "#761d00",
+          "#994100",
+          "#bd6200",
+          "#e38500",
+          "#ffab28",
+          "#ffd660"
+        ]
+      },
+      "orange-fill-dark": {
+        "role": "secondary",
+        "displayName": "Voile orange (sombre)",
+        "canonical": "rgba(255,159,10,.18)",
+        "tonalRamp": [
+          "#300000",
+          "#530000",
+          "#761d00",
+          "#994100",
+          "#bd6200",
+          "#e38500",
+          "#ffab28",
+          "#ffd660"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "Rouge échec (texte)",
+        "canonical": "#c9150c",
+        "tonalRamp": [
+          "#3f0000",
+          "#660000",
+          "#8c0000",
+          "#b30000",
+          "#db3a2c",
+          "#ff614f",
+          "#ff8974",
+          "#ffb59d"
+        ]
+      },
+      "red-dark": {
+        "role": "secondary",
+        "displayName": "Rouge échec (texte) (sombre)",
+        "canonical": "#ff6961",
+        "tonalRamp": [
+          "#3c0000",
+          "#620000",
+          "#880000",
+          "#ae141d",
+          "#d5423e",
+          "#fc675f",
+          "#ff8e83",
+          "#ffb9ac"
+        ]
+      },
+      "red-icon": {
+        "role": "secondary",
+        "displayName": "Rouge échec (icône)",
+        "canonical": "#ff3b30",
+        "tonalRamp": [
+          "#3f0000",
+          "#660000",
+          "#8c0000",
+          "#b30001",
+          "#db392e",
+          "#ff6051",
+          "#ff8976",
+          "#ffb49f"
+        ]
+      },
+      "red-icon-dark": {
+        "role": "secondary",
+        "displayName": "Rouge échec (icône) (sombre)",
+        "canonical": "#ff453a",
+        "tonalRamp": [
+          "#3f0000",
+          "#660000",
+          "#8c0000",
+          "#b30003",
+          "#db3930",
+          "#ff6052",
+          "#ff8977",
+          "#ffb4a0"
+        ]
+      },
+      "red-fill": {
+        "role": "secondary",
+        "displayName": "Voile rouge",
+        "canonical": "rgba(255,59,48,.11)",
+        "tonalRamp": [
+          "#3f0000",
+          "#660000",
+          "#8c0000",
+          "#b30001",
+          "#db392e",
+          "#ff6051",
+          "#ff8976",
+          "#ffb49f"
+        ]
+      },
+      "red-fill-dark": {
+        "role": "secondary",
+        "displayName": "Voile rouge (sombre)",
+        "canonical": "rgba(255,69,58,.16)",
+        "tonalRamp": [
+          "#3f0000",
+          "#660000",
+          "#8c0000",
+          "#b30003",
+          "#db3930",
+          "#ff6052",
+          "#ff8977",
+          "#ffb4a0"
+        ]
+      },
+      "bar": {
+        "role": "neutral",
+        "displayName": "Barre translucide",
+        "canonical": "rgba(245,245,247,.78)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242425",
+          "#3f3f41",
+          "#5d5d5f",
+          "#7d7d7f",
+          "#9e9ea0",
+          "#c4c4c6",
+          "#eeeef0"
+        ]
+      },
+      "bar-dark": {
+        "role": "neutral",
+        "displayName": "Barre translucide (sombre)",
+        "canonical": "rgba(28,28,30,.78)",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242426",
+          "#3f3f42",
+          "#5d5d60",
+          "#7d7d7f",
+          "#9e9ea1",
+          "#c4c4c6",
+          "#eeeef1"
+        ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Voile modal",
+        "canonical": "rgba(0,0,0,.26)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "scrim-dark": {
+        "role": "neutral",
+        "displayName": "Voile modal (sombre)",
+        "canonical": "rgba(0,0,0,.5)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "glyph-blue": {
+        "role": "tertiary",
+        "displayName": "Pictogramme bleu",
+        "canonical": "#0a7cff",
+        "tonalRamp": [
+          "#0a005e",
+          "#000081",
+          "#0030a5",
+          "#0055cb",
+          "#1778f1",
+          "#419cff",
+          "#69c3ff",
+          "#93efff"
+        ]
+      },
+      "glyph-gray": {
+        "role": "tertiary",
+        "displayName": "Pictogramme gris",
+        "canonical": "#8e8e93",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242427",
+          "#3f3f44",
+          "#5d5d62",
+          "#7d7d81",
+          "#9e9ea3",
+          "#c3c3c9",
+          "#eeeef3"
+        ]
+      },
+      "mono-adn-dev": {
+        "role": "tertiary",
+        "displayName": "Indigo ADN-Dev",
+        "canonical": "#5856d6",
+        "tonalRamp": [
+          "#150059",
+          "#20007c",
+          "#3320a0",
+          "#4c46c5",
+          "#6869eb",
+          "#878cff",
+          "#aab3ff",
+          "#d3dfff"
+        ]
+      },
+      "mono-adn-group": {
+        "role": "tertiary",
+        "displayName": "Violet ADN-Group",
+        "canonical": "#a04fb5",
+        "tonalRamp": [
+          "#240036",
+          "#430055",
+          "#630a76",
+          "#843399",
+          "#a756bc",
+          "#cb78e0",
+          "#f39eff",
+          "#ffc8ff"
+        ]
+      },
+      "mono-solio": {
+        "role": "tertiary",
+        "displayName": "Sarcelle Solio",
+        "canonical": "#137a91",
+        "tonalRamp": [
+          "#001024",
+          "#002c41",
+          "#004a60",
+          "#006980",
+          "#2c8aa2",
+          "#53acc4",
+          "#7ad3ec",
+          "#a5feff"
+        ]
+      },
+      "on-color": {
+        "role": "neutral",
+        "displayName": "Blanc sur couleur",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "large-title": {
+        "displayName": "Grand titre",
+        "purpose": "Le mois traité, seul h1."
+      },
+      "amount": {
+        "displayName": "Montant",
+        "purpose": "Montant d'une transaction dans la feuille."
+      },
+      "sheet-title": {
+        "displayName": "Titre de feuille",
+        "purpose": "Titre de la feuille modale."
+      },
+      "row-title": {
+        "displayName": "Titre de ligne",
+        "purpose": "Nom de société."
+      },
+      "cell-title": {
+        "displayName": "Titre de cellule",
+        "purpose": "Actions, progression, résultat."
+      },
+      "body": {
+        "displayName": "Corps",
+        "purpose": "Texte courant, chiffres tabulaires."
+      },
+      "secondary": {
+        "displayName": "Secondaire",
+        "purpose": "Sous-lignes, descriptions, messages, en-tête de groupe en 600."
+      },
+      "control": {
+        "displayName": "Contrôle",
+        "purpose": "Libellés de bouton."
+      },
+      "caption": {
+        "displayName": "Légende",
+        "purpose": "Puces de compteur."
+      },
+      "tag": {
+        "displayName": "Étiquette",
+        "purpose": "Badges et étiquettes de source, casse de phrase."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Journal et références de transaction."
+      }
+    },
+    "shadows": [
+      {
+        "name": "group-contact",
+        "value": "0 1px 2px rgba(0,0,0,.04)",
+        "purpose": "Détache les groupes du fond."
+      },
+      {
+        "name": "sheet",
+        "value": "0 28px 64px -14px rgba(0,0,0,.3), 0 2px 10px rgba(0,0,0,.08)",
+        "purpose": "Feuille modale, clair."
+      },
+      {
+        "name": "sheet-dark",
+        "value": "0 28px 64px -14px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06)",
+        "purpose": "Feuille modale, sombre."
+      },
+      {
+        "name": "appicon-edge",
+        "value": "inset 0 0 0 .5px rgba(0,0,0,.15)",
+        "purpose": "Liseré de l'icône d'app."
+      },
+      {
+        "name": "focus-ring",
+        "value": "outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px",
+        "purpose": "Focus clavier."
+      },
+      {
+        "name": "bar-glass",
+        "value": "backdrop-filter: blur(20px) saturate(180%)",
+        "purpose": "Barre translucide, opaque si prefers-reduced-transparency."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.32,.72,0,1)",
+        "purpose": "Courbe unique de décélération."
+      },
+      {
+        "name": "press",
+        "value": "transform .1s ease-out → scale(.96) (.92 sur les flèches)",
+        "purpose": "Pression des boutons."
+      },
+      {
+        "name": "hover",
+        "value": ".15s",
+        "purpose": "Couleurs de survol."
+      },
+      {
+        "name": "swap",
+        "value": ".25s var(--ease), opacity 0 + scale(.7) →",
+        "purpose": "Changement d'icône d'état."
+      },
+      {
+        "name": "rise",
+        "value": ".26s var(--ease), translateY(5px) →",
+        "purpose": "Arrivée d'un fichier déposé."
+      },
+      {
+        "name": "pop",
+        "value": ".3s var(--ease), scale(.92) →",
+        "purpose": "Arrivée d'une puce."
+      },
+      {
+        "name": "disclosure",
+        "value": "transform .3s var(--ease), rotate(90deg)",
+        "purpose": "Chevron."
+      },
+      {
+        "name": "expand",
+        "value": "grid-template-rows .34s var(--ease)",
+        "purpose": "Dépliage d'une société."
+      },
+      {
+        "name": "scrim",
+        "value": "opacity .28s ease",
+        "purpose": "Voile modal."
+      },
+      {
+        "name": "sheet",
+        "value": "transform .42s var(--ease), opacity .25s ease; translate(-50%,18px) scale(.985) →",
+        "purpose": "Entrée de la feuille."
+      },
+      {
+        "name": "progress",
+        "value": "transform .6s var(--ease)",
+        "purpose": "Barre de progression (scaleX)."
+      },
+      {
+        "name": "spin",
+        "value": ".9s linear infinite",
+        "purpose": "Roue « en cours », figée en mouvement réduit."
+      },
+      {
+        "name": "theme",
+        "value": "background-color .3s ease, color .3s ease",
+        "purpose": "Bascule clair/sombre."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "max-width: 700px"
+      },
+      {
+        "name": "content",
+        "value": "880px"
+      },
+      {
+        "name": "sheet",
+        "value": "min(660px, 100% - 32px)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton primaire",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale de la vue (« Générer », « Continuer »).",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Générer</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 15px;border:0;border-radius:8px;font:600 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;transition:transform .1s ease-out,background-color .15s,filter .15s;background:#0071e3;color:#fff}.ds-btn-primary:hover{filter:brightness(1.08)}.ds-btn-primary:active{transform:scale(.96)}.ds-btn-primary:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}"
+    },
+    {
+      "name": "Bouton teinté",
+      "kind": "button",
+      "refersTo": "button-tinted",
+      "description": "Action secondaire (« Joindre », « Ouvrir la décision »).",
+      "html": "<button class=\"ds-btn-tinted\" type=\"button\">Joindre</button>",
+      "css": ".ds-btn-tinted{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 15px;border:0;border-radius:8px;font:600 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;transition:transform .1s ease-out,background-color .15s,filter .15s;background:rgba(0,113,227,.1);color:#0066cc}.ds-btn-tinted:hover{background:rgba(0,113,227,.17)}.ds-btn-tinted:active{transform:scale(.96)}.ds-btn-tinted:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}"
+    },
+    {
+      "name": "Bouton danger",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Arrêter le traitement.",
+      "html": "<button class=\"ds-btn-danger\" type=\"button\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\"><rect x=\"6.5\" y=\"6.5\" width=\"11\" height=\"11\" rx=\"2\" fill=\"currentColor\"/></svg>Arrêter</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 15px;border:0;border-radius:8px;font:600 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;transition:transform .1s ease-out,background-color .15s,filter .15s;background:rgba(255,59,48,.11);color:#c9150c}.ds-btn-danger:hover{background:rgba(255,59,48,.18)}.ds-btn-danger:active{transform:scale(.96)}.ds-btn-danger:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}"
+    },
+    {
+      "name": "Bouton neutre",
+      "kind": "button",
+      "refersTo": "button-plain",
+      "description": "Action neutre sans accent.",
+      "html": "<button class=\"ds-btn-plain\" type=\"button\">Annuler</button>",
+      "css": ".ds-btn-plain{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 15px;border:0;border-radius:8px;font:600 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;transition:transform .1s ease-out,background-color .15s,filter .15s;background:rgba(118,118,128,.12);color:#1d1d1f}.ds-btn-plain:active{transform:scale(.96)}.ds-btn-plain:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}"
+    },
+    {
+      "name": "Bouton à bascule",
+      "kind": "button",
+      "refersTo": "toggle",
+      "description": "Choix d'une transaction dans la feuille ; enfoncé en bleu avec coche.",
+      "html": "<button class=\"ds-tg\" type=\"button\" aria-pressed=\"false\">Réessayer</button><button class=\"ds-tg\" type=\"button\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>Joindre la facture trouvée</button>",
+      "css": ".ds-tg{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;margin-right:8px;border:0;border-radius:8px;background:rgba(118,118,128,.12);color:#1d1d1f;font:500 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;transition:background-color .15s,color .15s,transform .1s ease-out}.ds-tg:hover{background:rgba(29,29,31,.13)}.ds-tg:active{transform:scale(.96)}.ds-tg[aria-pressed=\"true\"]{background:#0071e3;color:#fff}.ds-tg:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}"
+    },
+    {
+      "name": "Puces de compteur",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Compteurs Amazon d'une société.",
+      "html": "<span class=\"ds-src\">Amazon</span><span class=\"ds-chip ds-ok\">4 jointes</span><span class=\"ds-chip ds-warn\">1 sans justificatif</span><span class=\"ds-chip ds-info\">1 en attente de décision</span>",
+      "css": ".ds-src{font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Helvetica Neue\",sans-serif;font-size:12px;font-weight:600;color:#6e6e73;margin-right:8px}.ds-chip{font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Helvetica Neue\",sans-serif;display:inline-block;margin-right:6px;font-size:12px;font-weight:500;border-radius:999px;padding:2px 9px;background:rgba(118,118,128,.12);color:#6e6e73}.ds-ok{background:rgba(52,199,89,.14);color:#1d7f37}.ds-warn{background:rgba(255,159,10,.16);color:#a95600}.ds-info{background:rgba(0,113,227,.1);color:#0066cc}"
+    },
+    {
+      "name": "Ligne de société",
+      "kind": "custom",
+      "refersTo": "monogram",
+      "description": "Groupe arrondi, monogramme, nom, sous-ligne d'état, icône d'état et chevron.",
+      "html": "<div class=\"ds-group\"><button class=\"ds-soc\" type=\"button\" aria-expanded=\"false\"><span class=\"ds-mono\">AG</span><span class=\"ds-main\"><span class=\"ds-name\">ADN-Group</span><span class=\"ds-sub\">2 points à vérifier</span></span><svg class=\"ds-st\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8L2.9 19.5h18.2z\"/><path d=\"M12 10v4.2M12 17h.01\"/></svg><svg class=\"ds-disc\" viewBox=\"0 0 24 24\"><path d=\"M9 6l6 6-6 6\"/></svg></button></div>",
+      "css": ".ds-group{background:#fff;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04);max-width:520px}.ds-soc{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr) 24px 14px;gap:14px;align-items:center;padding:13px 16px;background:none;border:0;border-radius:12px;text-align:left;cursor:pointer;font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Helvetica Neue\",sans-serif;}.ds-soc:hover{background:rgba(118,118,128,.07)}.ds-soc:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}.ds-mono{width:36px;height:36px;border-radius:9px;background:#a04fb5;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}.ds-name{display:block;font-weight:600;font-size:15px;color:#1d1d1f}.ds-sub{display:block;font-size:13px;color:#a95600}.ds-st,.ds-disc{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.ds-st{width:22px;height:22px;stroke:#f29100}.ds-disc{width:13px;height:13px;stroke:#747479;transition:transform .3s cubic-bezier(.32,.72,0,1)}.ds-soc[aria-expanded=\"true\"] .ds-disc{transform:rotate(90deg)}"
+    },
+    {
+      "name": "Zone de dépôt",
+      "kind": "input",
+      "refersTo": "sheet",
+      "description": "Dépôt d'un justificatif dans une transaction de la feuille.",
+      "html": "<div class=\"ds-drop\" tabindex=\"0\">ou glisse ici un PDF, JPG ou PNG (15 Mo max)</div>",
+      "css": ".ds-drop{font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Helvetica Neue\",sans-serif;border:1.5px dashed rgba(60,60,67,.3);border-radius:10px;padding:9px 12px;text-align:center;font-size:12.5px;color:#747479;transition:border-color .15s,background-color .15s,color .15s}.ds-drop:hover{border-color:#0071e3;background:rgba(0,113,227,.1);color:#0066cc}.ds-drop:focus-visible{outline:3px solid color-mix(in srgb,#0071e3 50%,transparent);outline-offset:1px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le panneau Réglages du mois",
+    "overview": "QontoUpdate est une fenêtre de travail, pas un site : une seule colonne de listes groupées sur un fond gris système, comme un panneau de Réglages macOS. Tout ce qui compte se lit en une passe de haut en bas : le mois (grand titre), l'action (deux cellules), puis l'état de chaque société, puis le journal replié. La couleur ne décore rien ; elle porte un état (bleu système pour l'action et le travail en cours, vert, orange et rouge pour le résultat), toujours doublée d'un libellé et d'une icône dessinée.\n\nLa densité est celle d'un outil personnel utilisé une fois par mois : cellules de 13 px de marge verticale, textes secondaires en 13 px, rien au-dessus de 28 px. La profondeur vient des surfaces (fond, cellule, feuille) bien plus que des ombres. Le mouvement est court, sur une seule courbe de décélération, et toujours interrompable. Clair et sombre suivent `prefers-color-scheme` à partir des mêmes rôles de tokens ; l'interface ne charge aucune ressource distante.\n\nL'identité visuelle de Qonto n'est pas reprise (ni logo ni couleurs) : Qonto est la banque utilisée, pas la marque de l'outil.",
+    "keyCharacteristics": [
+      "Police système uniquement (`-apple-system`), chiffres tabulaires partout.",
+      "Listes groupées arrondies (12 px) sur fond gris, séparateurs fins alignés sur le texte.",
+      "Un seul accent, le bleu système ; vert, orange, rouge réservés aux états.",
+      "Icônes en SVG au trait (1,7), jamais en emoji ni en caractère.",
+      "Une feuille modale centrée pour la seule décision demandée à l'utilisateur."
+    ],
+    "rules": [
+      {
+        "name": "La règle de l'accent unique",
+        "body": "Le bleu système est la seule couleur d'action. Vert, orange et rouge ne servent jamais à décorer ni à appeler à l'action : ils disent un état.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle des trois tons",
+        "body": "Un état s'écrit en `-icon` sur une icône, en texte coloré (`green`, `orange`, `red`) sur du texte, et en `-fill` sous une puce ou un badge. Ne jamais poser un `-icon` sur du texte.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle du libellé",
+        "body": "Aucune couleur d'état seule : elle accompagne toujours un mot (« 2 points à vérifier », « manquante ») et une icône de forme différente (cercle coché, triangle, cercle barré).",
+        "section": "colors"
+      },
+      {
+        "name": "La règle de la casse de phrase",
+        "body": "Tout s'écrit en casse de phrase, y compris les badges et en-têtes de groupe. Pas de majuscules espacées.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle du verre unique",
+        "body": "Seule la barre est translucide (`backdrop-filter: blur(20px) saturate(180%)` sur `bar`) ; elle devient opaque avec `prefers-reduced-transparency`. Aucune autre surface en verre.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** prendre chaque couleur dans les variables de `static/app.css` et lui donner un équivalent sombre dans le bloc `prefers-color-scheme: dark`.",
+      "**Do** écrire les états avec la règle des trois tons (texte, icône, voile) et toujours un libellé qui dit la cause.",
+      "**Do** dessiner les icônes en SVG inline au trait (`stroke-width` 1,7, extrémités rondes), 13 à 22 px, couleur via `currentColor`.",
+      "**Do** garder une seule courbe (`--ease`) et des durées sous 0,45 s (hors barre de progression), et vérifier le rendu avec `prefers-reduced-motion`.",
+      "**Do** tronquer les noms par une ellipse sur une ligne et laisser les références se couper (`overflow-wrap: anywhere`).",
+      "**Do** désactiver un bouton d'action par `aria-disabled` (il reste focalisable) et écrire la cause à côté, plutôt que par `disabled` muet."
+    ],
+    "donts": [
+      "**Don't** charger de police, script, image ou feuille de style distants : l'interface doit marcher hors réseau.",
+      "**Don't** utiliser un emoji ou un caractère comme icône (✓, ⚠, ×, •) : seulement des SVG.",
+      "**Don't** mettre de dégradé sur du texte ; le seul dégradé autorisé est celui de l'icône d'app dans la barre.",
+      "**Don't** écrire en majuscules espacées (`text-transform: uppercase` + `letter-spacing`), même pour un badge ou un en-tête.",
+      "**Don't** ajouter de néon, de halo coloré ni d'ombre colorée ; les ombres sont noires et limitées au vocabulaire ci-dessus.",
+      "**Don't** reprendre le logo ou les couleurs de Qonto.",
+      "**Don't** poser du texte en `-icon` ou en `accent` : le texte bleu est `accent-text`, le texte d'état est `green`, `orange` ou `red`."
+    ]
+  }
+}
