@@ -185,6 +185,7 @@ h2 { margin: 0; }
          display: flex; flex-direction: column; background: var(--elev); border-radius: 14px; box-shadow: var(--sheet-shadow);
          transform: translate(-50%, 18px) scale(.985); opacity: 0; transition: transform .42s var(--ease), opacity .25s ease; }
 .sheet.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.sh-head { padding: 20px 24px 10px; }
 .sh-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -.012em; }
 .sh-head p { font-size: 13px; color: var(--label-2); margin-top: 3px; }
 .sh-head h2:focus { outline: none; }
@@ -233,6 +234,7 @@ label.tg:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 50%,
            font-size: 12.5px; color: var(--label-3); transition: border-color .15s, background-color .15s, color .15s; }
 .tx.drag .tx-drop { border-color: var(--accent); background: var(--accent-fill); color: var(--accent-text); }
 .sh-foot { border-top: 1px solid var(--sep); padding: 14px 24px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: end; }
+.sum { font-size: 13px; }
 .sum.ok { color: var(--green); font-weight: 600; }
 .sum ul { list-style: none; padding: 0; margin-top: 3px; }
 .sum li { color: var(--red); }
