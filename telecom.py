@@ -322,6 +322,7 @@ class TelecomStep(sources.Step):
         self._tmp = tempfile.mkdtemp(prefix=f"qonto-{self.source.lower()}-")
         self.checked_ok = 0
         self.checked_bad = 0
+        self.checked_error = 0
 
     def belongs(self, transaction):
         return self.issuer in sources.issuer(transaction)
@@ -334,7 +335,7 @@ class TelecomStep(sources.Step):
                 and t.get("amount") and sources.transaction_month(t) == (self.year, self.month)]
 
     def has_activity(self):
-        return bool(self.inside or self.checked_ok or self.checked_bad)
+        return bool(self.inside or self.checked_ok or self.checked_bad or self.checked_error)
 
     def extra_summary(self):
         text = ""
@@ -342,6 +343,8 @@ class TelecomStep(sources.Step):
             text += f" · {self.checked_ok} déjà justifiée(s) conforme(s)"
         if self.checked_bad:
             text += f" · {self.checked_bad} justificatif(s) à corriger"
+        if self.checked_error:
+            text += f" · {self.checked_error} contrôle(s) impossible(s)"
         return text
 
     def link(self, transaction, found):
@@ -395,6 +398,7 @@ class TelecomStep(sources.Step):
             except Exception as e:
                 self.report.warning(f"Contrôle du justificatif {self.source} impossible",
                                     f"{euros(transaction['amount'])} le {day(transaction)} ({type(e).__name__}: {e})")
+                self.checked_error += 1
                 continue
             problem = self.problem(transaction, names)
             if problem:

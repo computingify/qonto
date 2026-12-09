@@ -189,9 +189,8 @@ class Step:
 
     # Points d'extension facultatifs.
     def has_activity(self):
-        """Faut-il publier une ligne de récapitulatif ? Seul le mois demandé compte
-        (spec 008) : une source qui n'a que du hors période n'a pas d'activité."""
-        return bool(self.inside)
+        """Faut-il publier une ligne de récapitulatif ? (Amazon : toujours.)"""
+        return True
 
     def extra_summary(self):
         return ""

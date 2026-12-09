@@ -145,6 +145,19 @@ class F1Reperage(Base):
         summary.assert_not_called()
         self.assertNotIn("hors période", self.output)
 
+    def test_controle_impossible_affiche_la_carte(self):
+        ask = FakeAsk()
+        step = self.free([free("j", "1510870586", "2026-11-05", attachments=["a"])], 2026, 11, ask=ask)
+
+        def broken(transaction):
+            raise RuntimeError("Qonto injoignable")
+        step.names_of = broken
+        with mock.patch("decision.summary") as summary:
+            self.run_steps([step], ask)
+        self.assertTrue(any("impossible" in w for w in self.report.warnings))
+        summary.assert_called_once()
+        self.assertIn("1 contrôle(s) impossible(s)", summary.call_args[0][1])
+
     def test_hors_periode_et_justifiee_ignorees(self):
         ask = FakeAsk()
         step = self.free([free("o", "1503236843", "2026-10-06"),

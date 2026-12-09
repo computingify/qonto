@@ -118,7 +118,10 @@ class F1Reperage(Base):
     def test_hors_periode_signale_et_justifiee_ignoree(self):
         ask = FakeAsk()
         step = self.step([tx("o", 60.0, "2026-10-06"), tx("j", 173.94, "2026-11-14", attachments=["a"])], NOV, ask=ask)
-        self.run_steps([step], ask)
+        with mock.patch("decision.summary") as summary:
+            self.run_steps([step], ask)
+        summary.assert_called_once()            # carte due au contrôle du justifié de novembre
+        self.assertNotIn("hors période", summary.call_args[0][1])
         self.assertEqual(self.attached, [])
         self.assertEqual(ask.asked, [])
         self.assertFalse(any("hors période" in w for w in self.report.warnings))

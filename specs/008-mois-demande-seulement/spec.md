@@ -24,8 +24,12 @@ l'arbitrage A1** de la spec 001, que les specs 002 (Bouygues, Free) et 006
 - **H1** — Les transactions sans justificatif hors du mois demandé sont
   **totalement ignorées** : pas d'avertissement, pas d'orange, pas de mention
   dans la carte ni dans le récapitulatif, pas de ligne dans le journal.
-- Une source qui n'a **que** des transactions hors période n'a plus
-  d'activité : elle n'affiche plus de carte (`has_activity`).
+- Bouygues, Free et Zoomalia : une source qui n'a **que** des transactions
+  hors période n'a plus d'activité et n'affiche plus de carte
+  (`has_activity`). Amazon garde sa ligne systématique (spec 001, F5).
+- Un contrôle de justificatif impossible compte comme une activité : la carte
+  de la source s'affiche avec « N contrôle(s) impossible(s) », pour que la
+  société ne passe pas en orange sans carte.
 - Chaque mois est traité quand on le génère.
 
 ## Ce qu'on ne fait pas
@@ -50,5 +54,6 @@ puisqu'on ne régénère pas un mois clos. Adrien a accepté ce risque.
 - Pour Amazon, Bouygues, Free et Zoomalia : une transaction sans justificatif
   d'un autre mois ne produit ni avertissement ni mention « hors période ». Les
   assertions « hors période » des tests 001, 002 et 006 sont inversées.
-- Une source qui n'a que des transactions hors période n'envoie pas de carte
-  de synthèse.
+- Bouygues, Free et Zoomalia : une source qui n'a que des transactions hors
+  période n'envoie pas de carte de synthèse.
+- Un contrôle impossible affiche la carte avec la mention correspondante.
