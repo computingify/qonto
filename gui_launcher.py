@@ -305,6 +305,7 @@ class ScriptManager:
                 self.statuses[payload.get("society", "")] = {
                     "level": payload.get("level", status.Level.PENDING),
                     "messages": payload.get("messages", []),
+                    **({"errors": payload["errors"]} if isinstance(payload.get("errors"), int) else {}),
                 }
             return True
         else:
@@ -318,6 +319,7 @@ class ScriptManager:
                 if state.get("level") in (status.Level.RUNNING, status.Level.PENDING):
                     state["level"] = status.Level.ERROR
                     state["messages"] = (state.get("messages") or []) + [reason]
+                    state["errors"] = len(state["messages"])
 
     def get_statuses(self):
         with self.statuses_lock:
