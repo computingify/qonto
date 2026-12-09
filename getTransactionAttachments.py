@@ -1,4 +1,5 @@
 import datetime
+import signal
 from enum import Enum
 import shutil
 import os
@@ -145,6 +146,9 @@ def processSocietyAttachments(society, lastMonth):
     return report
 
 
+ATTACHED_FILE_PREFIX = "@@ATTACHED_FILE|"
+
+
 def attachAfter(argv):
     """
     Spec 009, F4 : `--attach <société> <fichier json>`. Le fichier contient {id de transaction: [chemins]}
@@ -166,18 +170,31 @@ def attachAfter(argv):
         return 1
     qontoClient = buildQonto("", datetime.now(), known[name])
     done, failed = [], {}
-    for transactionId, paths in wanted.items():
-        for filePath in paths:
-            if not decision.inside_uploads(filePath):
-                failed[transactionId] = "Fichier refusé : hors du dossier des fichiers déposés"
-                break
-            before = len(qontoClient.report.errors)
-            if not qontoClient.addAttachment(transactionId, filePath, os.path.basename(filePath), name):
-                failed[transactionId] = (qontoClient.report.errors[before:] or ["Envoi vers Qonto refusé"])[-1]
-                break
-        else:
-            done.append(transactionId)
-    print("@@ATTACHED|" + json.dumps({"ok": done, "failed": failed}, ensure_ascii=False), flush=True)
+    try:
+        for transactionId, paths in wanted.items():
+            for filePath in paths:
+                if not decision.inside_uploads(filePath):
+                    failed[transactionId] = "Fichier refusé : hors du dossier des fichiers déposés"
+                    continue
+                fileName = os.path.basename(filePath)
+                before = len(qontoClient.report.errors)
+                try:
+                    joined = qontoClient.addAttachment(transactionId, filePath, fileName, f"{name} · {fileName}")
+                except Exception as e:  # réseau coupé, délai dépassé : les fichiers suivants sont quand même tentés
+                    joined, error = False, f"Envoi de « {fileName} » impossible ({type(e).__name__}: {e})"
+                else:
+                    error = (qontoClient.report.errors[before:] or [f"Envoi de « {fileName} » refusé par Qonto"])[-1]
+                if joined:
+                    # Publié aussitôt : même si la suite échoue ou si le lanceur coupe le script,
+                    # ce fichier ne sera jamais renvoyé (pas de doublon sur Qonto).
+                    print(ATTACHED_FILE_PREFIX + json.dumps({"transaction": transactionId, "path": filePath},
+                                                            ensure_ascii=False), flush=True)
+                else:
+                    failed[transactionId] = error
+            if transactionId not in failed:
+                done.append(transactionId)
+    finally:
+        print("@@ATTACHED|" + json.dumps({"ok": done, "failed": failed}, ensure_ascii=False), flush=True)
     return 0 if not failed else 1
 
 
@@ -375,7 +392,14 @@ def main(argv):
 
     # print(json.dumps(response, indent=2))
 
+def _stop_on_sigterm(_signum, _frame):
+    """« Arrêter » du lanceur envoie SIGTERM : on lève une exception pour que les `finally`
+    s'exécutent, notamment la ligne @@LEFT des transactions laissées (spec 009, F4)."""
+    raise SystemExit(143)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _stop_on_sigterm)
     code = main(sys.argv[1:])
     if "--attach" in sys.argv:
         sys.exit(code or 0)

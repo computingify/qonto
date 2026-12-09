@@ -134,6 +134,25 @@ class Laisses(unittest.TestCase):
             sources.run_steps("adn-dev", "novembre 2026", [step], lambda *a: answer)
         self.assertEqual(list(step.left_items), ["t1"])
 
+    def test_arret_pendant_une_decision_laisse_ses_transactions(self):
+        # « Arrêter » (SIGTERM → SystemExit) pendant que la carte attend : ses transactions restent à joindre.
+        step = FakeStep("adn-dev", 2026, 11, lambda *a: True, status.Report("adn-dev"), transactions=[tx("t1")])
+
+        def ask(*_args):
+            raise SystemExit(143)
+        with mock.patch("sys.stdout", io.StringIO()), self.assertRaises(SystemExit):
+            sources.run_steps("adn-dev", "novembre 2026", [step], ask)
+        self.assertEqual(list(step.asking), ["t1"])
+
+        def run_steps(society, period, steps):
+            steps[0].asking["t1"] = {"id": "t1", "source": "Amazon", "amount": "12,99 €", "date": "18/11/2026"}
+            raise SystemExit(143)
+        client, out = self.client(), io.StringIO()
+        with mock.patch("sources.fetch_transactions", return_value=[]), mock.patch("sources.run_steps", run_steps), \
+                mock.patch("sys.stdout", out), self.assertRaises(SystemExit):
+            client.addSourceAttachments()
+        self.assertEqual([item["id"] for item in lines(out.getvalue(), decision.LEFT_PREFIX)[0]["items"]], ["t1"])
+
     def test_left_vide_quand_tout_est_joint(self):
         emitted = self.run_with(lambda society, period, steps: steps)
         self.assertEqual(emitted[0]["items"], [])
@@ -296,6 +315,30 @@ class Joindre(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(result["ok"], ["t1"])
         self.assertIn("HTTP 422", result["failed"]["t2"])
+
+    def test_attach_panne_reseau_les_suivants_sont_tentes_et_le_resultat_publie(self):
+        a, b, c = self.file("a.pdf"), self.file("b.pdf"), self.file("c.pdf")
+        job = os.path.join(self.uploads, "job.json")
+        with open(job, "w") as handle:
+            json.dump({"t1": [a, b], "t2": [c]}, handle)
+        client = mock.MagicMock()
+        client.report = status.Report("adn-dev")
+
+        def add(transactionId, path, name, label):
+            if name == "b.pdf":
+                raise ConnectionError("réseau coupé")
+            return True
+        client.addAttachment.side_effect = add
+        out = io.StringIO()
+        with mock.patch.object(gta, "buildQonto", return_value=client), mock.patch("sys.stdout", out):
+            code = gta.main(["--noGui", "--attach", "adn-dev", job])
+        self.assertEqual(code, 1)
+        result = lines(out.getvalue(), "@@ATTACHED|")[0]
+        self.assertEqual(result["ok"], ["t2"])
+        self.assertIn("b.pdf", result["failed"]["t1"])
+        # a.pdf est parti : publié fichier par fichier, il ne sera jamais renvoyé.
+        sent = [entry["path"] for entry in lines(out.getvalue(), gta.ATTACHED_FILE_PREFIX)]
+        self.assertEqual(sent, [a, c])
 
     def test_attach_refuse_un_chemin_hors_du_dossier_des_fichiers_deposes(self):
         outside = os.path.join(tempfile.gettempdir(), "hors-dossier.pdf")
@@ -522,6 +565,39 @@ class Lanceur(unittest.TestCase):
         self.assertIn("HTTP 422", response.get_json()["error"])
         self.assertEqual(len(self.manager.get_left()["adn-dev"]["items"]), 2)
         self.assertIn(file_id, self.manager.files)
+
+    def test_attach_partiel_retire_les_fichiers_deja_joints(self):
+        self.manager._consume(self.left_line())
+        first = self.upload(name="a.pdf").get_json()["fileId"]
+        second = self.upload(name="b.pdf").get_json()["fileId"]
+        path = self.manager.files[first]["path"]
+        out = ('@@ATTACHED_FILE|' + json.dumps({"transaction": "t1", "path": path}) + "\n"
+               '@@ATTACHED|{"ok": [], "failed": {"t1": "Envoi de « b.pdf » refusé par Qonto"}}\n')
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out, returncode=1)):
+            response = self.attach(items={"t1": [first, second]})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["joinedFiles"], [first])
+        self.assertNotIn(first, self.manager.files)
+        self.assertIn(second, self.manager.files)
+        self.assertEqual(len(self.manager.get_left()["adn-dev"]["items"]), 2)
+
+    def test_attach_delai_depasse_garde_ce_qui_est_parti(self):
+        self.manager._consume(self.left_line())
+        file_id = self.upload(name="a.pdf").get_json()["fileId"]
+        path = self.manager.files[file_id]["path"]
+        partial = '@@ATTACHED_FILE|' + json.dumps({"transaction": "t1", "path": path}) + "\n"
+        with mock.patch("subprocess.run", side_effect=gui_launcher.subprocess.TimeoutExpired("x", 600, output=partial)):
+            response = self.attach(items={"t1": [file_id]})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["joinedFiles"], [file_id])
+        self.assertNotIn(file_id, self.manager.files)
+        self.assertFalse(self.manager.attaching)
+
+    def test_demarrage_refuse_pendant_un_envoi_apres_coup(self):
+        self.manager.attaching = True
+        response, start = self.start()
+        self.assertEqual(response.status_code, 409)
+        start.assert_not_called()
 
     def test_attach_sans_reponse_du_script_est_un_echec(self):
         self.manager._consume(self.left_line())

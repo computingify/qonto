@@ -339,9 +339,15 @@ class Qonto:
             sources.run_steps(society, period, steps)
         finally:
             # Spec 009, F4 : ce qui reste sans justificatif (arrêt compris), pour joindre après coup.
-            decision.left(society, period, [step.left_items[transactionId]
-                                            for step in steps for transactionId in sorted(step.left_ids)
-                                            if transactionId in step.left_items])
+            # Une décision encore ouverte au moment d'un arrêt laisse aussi ses transactions.
+            left = {}
+            for step in steps:
+                for transactionId in sorted(step.left_ids):
+                    if transactionId in step.left_items:
+                        left[transactionId] = step.left_items[transactionId]
+                for transactionId, item in step.asking.items():
+                    left.setdefault(transactionId, item)
+            decision.left(society, period, list(left.values()))
         for step in steps:
             for transactionId, paths in step.uploaded.items():
                 joined = self.uploaded.setdefault(transactionId, [])

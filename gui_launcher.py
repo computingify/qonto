@@ -25,6 +25,7 @@ SOCIETIES = ("adn-dev", "adn-group", "solio")
 MODES = ("full", "attachments")
 # Identifiant de « décision » des fichiers déposés après coup (spec 009, F4) : left-<société>.
 LEFT_PREFIX = "left-"
+ATTACHED_FILE_PREFIX = "@@ATTACHED_FILE|"
 
 app = Flask(__name__, template_folder='templates')
 
@@ -108,6 +109,7 @@ class ScriptManager:
         self.left = {}
         self.after_dir = None
         self.attaching = False
+        self.gate = threading.Lock()   # démarrage et envoi après coup s'excluent (spec 009, F4)
 
     def new_upload_dir(self):
         """Dossier temporaire de la session, recréé à chaque démarrage."""
@@ -355,8 +357,8 @@ class ScriptManager:
         return True
 
     def attach_after(self, society, paths):
-        """Lance `--attach` pour une société et en lit le résultat (@@ATTACHED)."""
-        self.attaching = True
+        """Lance `--attach` pour une société et en lit le résultat. `attaching` est déjà posé
+        par l'appelant, sous `gate` (aucun démarrage ni second envoi entre-temps)."""
         try:
             directory = self.after_dir
             job = os.path.join(directory, f"attach-{uuid.uuid4().hex}.json")
@@ -365,25 +367,45 @@ class ScriptManager:
             venv_python = os.path.join(os.path.dirname(__file__), "qontoenv", "bin", "python3")
             script_path = os.path.join(os.path.dirname(__file__), "getTransactionAttachments.py")
             env = dict(os.environ, PYTHONUNBUFFERED="1", **{decision.UPLOAD_DIR_ENV: directory})
+            crash = None
             try:
                 done = subprocess.run([venv_python, "-u", script_path, "--attach", society, job],
                                       capture_output=True, text=True, timeout=600,
                                       cwd=os.path.dirname(__file__), env=env)
                 output = done.stdout
-            except Exception as e:  # délai dépassé, interpréteur introuvable…
-                return {'status': 'failed', 'error': f"Envoi impossible : {e}", 'ok': [], 'failed': {}}
-            result = None
+            except subprocess.TimeoutExpired as e:
+                # Ce qui est déjà parti sur Qonto est lu quand même : jamais renvoyé ensuite.
+                output = e.stdout.decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
+                crash = "Envoi vers Qonto interrompu : délai dépassé"
+            except Exception as e:  # interpréteur introuvable…
+                output, crash = '', f"Envoi impossible : {e}"
+            result, sent = None, []
             for line in output.splitlines():
-                if line.startswith("@@ATTACHED|"):
+                if line.startswith(ATTACHED_FILE_PREFIX):
+                    try:
+                        sent.append(json.loads(line[len(ATTACHED_FILE_PREFIX):]))
+                    except ValueError:
+                        pass
+                elif line.startswith("@@ATTACHED|"):
                     try:
                         result = json.loads(line[len("@@ATTACHED|"):])
                     except ValueError:
                         pass
                 elif line.strip():
                     self.logs.put(line)
+            # Fichiers joints un à un : retirés des dépôts, même si la transaction reste incomplète.
+            joined_files = []
+            with self.files_lock:
+                for entry in sent:
+                    for file_id, meta in list(self.files.items()):
+                        if (meta['decision'] == LEFT_PREFIX + society and meta['item'] == entry.get('transaction')
+                                and meta['path'] == entry.get('path')):
+                            self.files.pop(file_id)
+                            shutil.rmtree(os.path.dirname(meta['path']), ignore_errors=True)
+                            joined_files.append(file_id)
             if result is None:
-                return {'status': 'failed', 'ok': [], 'failed': {},
-                        'error': "Envoi vers Qonto impossible : " + (output.strip().splitlines() or ["aucune réponse"])[-1]}
+                error = crash or "Envoi vers Qonto impossible : " + (output.strip().splitlines() or ["aucune réponse"])[-1]
+                return {'status': 'failed', 'ok': [], 'failed': {}, 'joinedFiles': joined_files, 'error': error}
             ok = [t for t in result.get('ok', []) if t in paths]
             failed = result.get('failed', {})
             with self.statuses_lock:
@@ -399,8 +421,8 @@ class ScriptManager:
                 self.logs.put(f"✓ {society} : {len(ok)} transaction(s) justifiée(s) après coup sur Qonto")
             if failed:
                 first = next(iter(failed.values()))
-                return {'status': 'failed', 'ok': ok, 'failed': failed, 'error': first}
-            return {'status': 'attached', 'ok': ok, 'failed': {}}
+                return {'status': 'failed', 'ok': ok, 'failed': failed, 'joinedFiles': joined_files, 'error': first}
+            return {'status': 'attached', 'ok': ok, 'failed': {}, 'joinedFiles': joined_files}
         finally:
             self.attaching = False
 
@@ -513,15 +535,18 @@ def api_start():
                             "n'est publié qu'au début du mois suivant"}), 400
         if mode == 'attachments' and asked > current:
             return jsonify({'status': 'refused', 'error': "Ce mois n'a pas commencé"}), 400
-    if manager.running or manager.attaching:
-        return jsonify({'status': 'refused', 'error': 'Un traitement est déjà en cours'}), 409
     # Mode et sociétés ne sont transmis que s'ils sont demandés (contrat de l'ancien appel inchangé).
     options = {}
     if mode != 'full':
         options['mode'] = mode
     if societies is not None:
         options['societies'] = societies
-    manager.start(auto_mode=data.get('auto', False), month=month, **options)
+    with manager.gate:
+        # Sous le même verrou que /api/attach : jamais de démarrage pendant un envoi après coup,
+        # qui verrait son dossier de fichiers nettoyé.
+        if manager.running or manager.attaching:
+            return jsonify({'status': 'refused', 'error': 'Un traitement est déjà en cours'}), 409
+        manager.start(auto_mode=data.get('auto', False), month=month, **options)
     return jsonify({'status': 'started'})
 
 
@@ -646,6 +671,10 @@ def api_attach():
     if invalid or not paths:
         return jsonify({'status': 'refused', 'error': 'Réponse refusée : transaction ou fichier inconnu.',
                         'missing': sorted(set(invalid))}), 400
+    with manager.gate:
+        if manager.running or manager.attaching:
+            return jsonify({'status': 'refused', 'error': 'Un traitement est en cours'}), 409
+        manager.attaching = True
     result = manager.attach_after(society, paths)
     return jsonify(result), (200 if result['status'] == 'attached' else 502)
 

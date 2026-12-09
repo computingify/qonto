@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
     <title>QontoUpdate</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230a7cff'/%3E%3Cpath d='M6.5 12.5l3.5 3.5 7.5-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -164,9 +165,17 @@
             }
             const raw = st && st.messages ? st.messages : [];
             const errors = st && typeof st.errors === 'number' ? st.errors : (level === 'error' ? raw.length : 0);
-            const joined = state.joinedKeys[id] || [];
-            const msgs = raw.map((t, i) => parseMsg(t, i < errors)).filter(m =>
-                !(joined.length && /^Transaction .* sans justificatif$/.test(m.text) && joined.some(k => m.raw.includes(k))));
+            // Un avertissement masqué par transaction jointe après coup : deux débits de même montant
+            // le même jour ne disparaissent pas ensemble quand un seul est justifié.
+            const budget = {};
+            (state.joinedKeys[id] || []).forEach(k => { budget[k] = (budget[k] || 0) + 1; });
+            const msgs = raw.map((t, i) => parseMsg(t, i < errors)).filter(m => {
+                if (!/^Transaction .* sans justificatif$/.test(m.text)) return true;
+                const k = Object.keys(budget).find(key => budget[key] > 0 && m.raw.includes(key));
+                if (!k) return true;
+                budget[k]--;
+                return false;
+            });
             if (level === 'warn' && !msgs.length) level = 'ok';
             return { level, msgs };
         }
@@ -193,7 +202,7 @@
                 return text ? `<span class="src">Amazon</span><span class="chip">${esc(text)}</span>` : '';
             }
             const left = state.data.left[id] ? state.data.left[id].items.filter(it => (it.source || 'Amazon') === 'Amazon').length : (c.left || 0);
-            const a = { joined: (c.joined || 0) + (state.extra[id] || 0), partial: c.partial || 0, left, pending: c.pending || 0 };
+            const a = { joined: (c.joined || 0) + (state.extra[id] || 0), partial: c.partial || 0, left, pending: state.running ? (c.pending || 0) : 0 };
             if (!a.joined && !a.left && !a.pending) return '<span class="src">Amazon</span><span class="chip">Aucune transaction ce mois-ci</span>';
             let h = '<span class="src">Amazon</span>';
             if (a.joined || (!a.left && !a.pending)) h += `<span class="chip ok">${plural(a.joined, 'jointe', 'jointes')}${a.partial ? ` dont ${plural(a.partial, 'partielle', 'partielles')}` : ''}</span>`;
@@ -241,7 +250,7 @@
             els.row.addEventListener('click', () => {
                 const act = rowAction(s.id);
                 if (act === 'reopen') { reopen(); return; }
-                if (act === 'after') openAfter(s.id);
+                if (act === 'after') { openAfter(s.id); if (view(s.id).msgs.length) { state.open.add(s.id); updateSoc(s); } return; }
                 if (!view(s.id).msgs.length) return;
                 state.open.has(s.id) ? state.open.delete(s.id) : state.open.add(s.id);
                 updateSoc(s);
@@ -481,7 +490,7 @@
 
         // F3 : fermer ne répond pas, le script reste en attente ; on rouvre depuis la progression ou la société.
         function closeSheet() {
-            if (!sheetOpen()) return;
+            if (!sheetOpen() || state.sending) return;      // envoi après coup en cours : on attend sa réponse
             hideSheet();
             if (sh.mode === 'run' && state.data.decision) { state.sheetHidden = true; renderAll(); }
         }
@@ -494,12 +503,14 @@
         $('#sheetClose').addEventListener('click', closeSheet);
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) { e.preventDefault(); closeSheet(); } });
 
+        let lastAnswered = null;
         function syncDecision(d) {
             if (!d) {
                 if (sh.mode === 'run' && sh.id) { sh.id = null; hideSheet(); state.sheetHidden = false; }
                 return;
             }
             if (sh.mode === 'run' && sh.id === d.id) return;
+            if (d.id === lastAnswered) return;               // lecture de /api/logs partie avant la réponse
             Object.assign(sh, { mode: 'run', soc: d.society, id: d.id, items: d.items });
             choices = {};
             fillSheet(d.period, false);
@@ -509,7 +520,7 @@
 
         function openAfter(id) {
             const left = state.data.left[id];
-            if (state.running || !left || !left.items.length) return;
+            if (state.running || state.sending || !left || !left.items.length) return;
             Object.assign(sh, { mode: 'after', soc: id, id: 'left-' + id, items: left.items });
             choices = afterChoices[id] = afterChoices[id] || {};
             fillSheet(left.period, true);
@@ -525,7 +536,7 @@
                 ? `${plural(n, 'transaction', 'transactions')} toujours sans justificatif. Dépose le fichier, il part directement sur Qonto.`
                 : `${plural(n, 'transaction', 'transactions')} de ${period} sans facture trouvée. Joins le fichier si tu l'as, sinon décide en bas. Tu peux fermer et revenir : le traitement t'attend.`);
             const note = $('#sheetNote');
-            note.hidden = !(after && state.finished && state.finished.mode === 'full');
+            note.hidden = !(after && state.finished && state.finished.mode === 'full' && state.finished.kind === 'done');
             note.textContent = 'Le zip de ce mois est déjà fait : régénère le mois pour y faire entrer ces fichiers.';
             setText($('#sheetRefuse'), '');
             const box = $('#txList');
@@ -714,6 +725,7 @@
                 body: JSON.stringify({ id: pendingId, action, items })
             }).catch(() => null);
             if (result && result.ok) {
+                lastAnswered = pendingId;
                 sh.id = null;
                 state.data.decision = null;
                 hideSheet(); state.sheetHidden = false; renderAll();
@@ -729,27 +741,32 @@
         async function submitAfter() {
             const go = $('#goBtn'), buttons = [go, $('#haltBtn')];
             if (go.getAttribute('aria-disabled') === 'true') return;
-            const society = sh.soc, id = sh.id;
+            const society = sh.soc, id = sh.id, mine = choices, its = sh.items;
+            state.sending = true;
             buttons.forEach(b => b.setAttribute('aria-disabled', 'true'));
             go.textContent = 'Envoi…';
             $('#txList').inert = true;
             while (uploading.length) await Promise.all(uploading.slice());
-            if (id !== sh.id) return;
             const items = {};
-            sh.items.forEach(it => { if (choices[it.id].files.length) items[it.id] = choices[it.id].files.map(f => f.fileId); });
+            its.forEach(it => { if (mine[it.id] && mine[it.id].files.length) items[it.id] = mine[it.id].files.map(f => f.fileId); });
             const result = await fetch('/api/attach', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ society, items })
             }).then(async r => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
               .catch(() => ({ ok: false, data: { error: 'Envoi impossible : le serveur ne répond pas.' } }));
-            const done = (result.data.ok || []).map(tid => sh.items.find(it => it.id === tid)).filter(Boolean);
+            state.sending = false;
+            const done = (result.data.ok || []).map(tid => its.find(it => it.id === tid)).filter(Boolean);
             done.forEach(it => {
                 (state.joinedKeys[society] = state.joinedKeys[society] || []).push(itemKey(it));
                 if ((it.source || 'Amazon') === 'Amazon') state.extra[society] = (state.extra[society] || 0) + 1;
-                delete choices[it.id];
+                delete mine[it.id];
             });
-            await poll();                                     // journal et liste des manquants à jour
+            // Fichiers déjà partis sur Qonto d'une transaction restée incomplète : jamais renvoyés.
+            const gone = new Set(result.data.joinedFiles || []);
+            Object.values(mine).forEach(c => { c.files = c.files.filter(f => !gone.has(f.fileId)); });
+            await poll();
+            if (id !== sh.id || sh.mode !== 'after') { renderAll(); return; }                                     // journal et liste des manquants à jour
             if (result.ok) { hideSheet(); renderAll(); return; }
             // Échec : rien n'est retiré pour les transactions refusées ; la feuille reste ouverte avec la raison.
             const remaining = (state.data.left[society] || { items: [] }).items;

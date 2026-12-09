@@ -117,6 +117,7 @@ h2 { margin: 0; }
 /* Sociétés */
 .soc { position: relative; }
 .soc + .soc::before { content: ""; position: absolute; top: 0; left: 66px; right: 0; border-top: 1px solid var(--sep); }
+.soc:has(.pick:not([hidden])) + .soc::before { left: 99px; }   /* case à cocher : séparateur aligné sur le nom */
 .soc-line { display: flex; align-items: stretch; }
 .pick { display: flex; align-items: center; padding-left: 16px; cursor: pointer; }
 .pick input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }

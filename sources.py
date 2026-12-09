@@ -168,6 +168,7 @@ class Step:
         self.transactions = transactions or []
         self.left_ids = set()           # restées sans justificatif : signalées ici
         self.left_items = {}            # {id: élément de décision} de ces transactions (spec 009, F4)
+        self.asking = {}                # {id: élément} de la décision en cours : laissés si le script est arrêté
         self.joined = 0
         self.uploaded = {}              # {id de transaction: [fichiers déposés joints]} (spec 003)
         self.files_joined = 0
@@ -320,6 +321,8 @@ def run_steps(society, period, steps, ask=decision.ask):
             item.setdefault("source", step.source)
             items.append(item)
         item_of = {id(entry): item for entry, item in zip(pending, items)}
+        for (step, transaction, _found), item in zip(pending, items):
+            step.asking[transaction["id"]] = item
         action, answers = read_answer(ask(society, period, items))
         stopping = action == decision.STOP
         retry = []
@@ -332,6 +335,8 @@ def run_steps(society, period, steps, ask=decision.ask):
             elif transaction["id"] in step.left_ids:
                 missing.append(missing_label(step, transaction))
                 step.left_items[transaction["id"]] = item_of[id(entry)]
+        for step in steps:
+            step.asking.clear()
         if stopping:
             for step in steps:          # récap par source, même à l'arrêt
                 step.finish()

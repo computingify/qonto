@@ -68,7 +68,9 @@ Cadrage confirmé le 09/12/2026 :
   progression : nom de l'action, société en cours (« 2 sur 3 ») et bouton
   **Arrêter**.
 - À la fin, un bandeau de résultat apparaît (« Novembre 2026 généré : 2 sociétés
-  sans problème, 1 à vérifier ») avec **Relancer**.
+  sans problème, 1 à vérifier »). Les deux actions réapparaissent juste en
+  dessous pour relancer : pas de bouton « Relancer » en plus (comme dans la
+  maquette validée).
 
 ### V3 — La liste des sociétés remplace pastilles, lignes et encadré
 
