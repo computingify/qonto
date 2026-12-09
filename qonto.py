@@ -118,6 +118,7 @@ class Qonto:
         print("List of transactions:")
         if transactions:
             downloaded = 0
+            inMonth = 0
             for transaction in transactions:
                 amount = transaction["amount"]
                 if amount != 0:
@@ -140,6 +141,7 @@ class Qonto:
                         and transactionDate.month == Qonto.requestedDate.month
                     ):
                         # print("\t label: ", label, " | ref: ", ref, " | id: ", id)
+                        inMonth += 1
                         attachmentNbr = 0
                         uploadedHere = transaction.get("id") in self.uploaded
                         if len(transaction["attachment_ids"]) != 0:
@@ -199,7 +201,8 @@ class Qonto:
             if downloaded == 0:
                 self.report.warning(
                     "Aucun justificatif téléchargé",
-                    f"aucune transaction sur {Qonto.requestedDate.strftime('%m/%Y')}",
+                    (f"{inMonth} transaction(s) sur {Qonto.requestedDate.strftime('%m/%Y')}, aucune avec justificatif"
+                     if inMonth else f"aucune transaction sur {Qonto.requestedDate.strftime('%m/%Y')}"),
                 )
         else:
             print(f"ERROR no transaction find for {Qonto.requestedDate.year}/{Qonto.requestedDate.month}")
