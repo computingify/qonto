@@ -20,6 +20,24 @@
         ],
         "createdAt": "2026-12-07T13:38:10.614Z",
         "reason": "Claude: the .c cards inside .stage are a faithful mockup of the real app's cards (templates/index.html), framed on the spec page as in spec 002"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "specs/009-refonte-visuelle/resume.html"
+        ],
+        "createdAt": "2026-12-09T06:41:27.896Z",
+        "reason": "Claude: .frame/.chrome are the browser-window frame around a full-bleed app mockup on a spec page; the app inside has its own padding"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "specs/009-refonte-visuelle/resume.html"
+        ],
+        "createdAt": "2026-12-09T06:41:27.950Z",
+        "reason": "Claude: grouped lists inside .frame are the mockup of the app itself, framed on the spec page as in specs 001 and 003"
       }
     ]
   }

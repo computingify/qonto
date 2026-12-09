@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 009 — Refonte visuelle de QontoUpdate</title>
+<style>
+/* ---------- Page de la spec ---------- */
+:root {
+  color-scheme: light dark;
+  --doc-bg: #fbfbfd; --doc-fg: #1d1d1f; --doc-fg2: #6e6e73; --doc-sep: rgba(0,0,0,.1);
+  --doc-accent: #0071e3; --doc-panel: #fff; --doc-fill: rgba(118,118,128,.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --doc-bg: #111113; --doc-fg: #f5f5f7; --doc-fg2: #a1a1a6; --doc-sep: rgba(255,255,255,.12);
+          --doc-accent: #2997ff; --doc-panel: #1c1c1e; --doc-fill: rgba(118,118,128,.2); }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+       background: var(--doc-bg); color: var(--doc-fg); -webkit-font-smoothing: antialiased; }
+::selection { background: color-mix(in srgb, var(--doc-accent) 30%, transparent); }
+a { color: var(--doc-accent); text-underline-offset: 3px; }
+.doc { max-width: 1040px; margin: 0 auto; padding: 64px 28px 120px; }
+h1 { font-size: 40px; line-height: 1.08; letter-spacing: -.028em; font-weight: 700; max-width: 22ch; text-wrap: balance; }
+.lede { font-size: 19px; line-height: 1.45; color: var(--doc-fg2); margin-top: 14px; max-width: 60ch; }
+.meta { margin-top: 18px; font-size: 13px; color: var(--doc-fg2); }
+.doc h2 { font-size: 26px; letter-spacing: -.02em; line-height: 1.15; margin: 80px 0 10px; font-weight: 700; }
+.sub { color: var(--doc-fg2); max-width: 66ch; }
+.brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 56px; margin-top: 32px; }
+.brief h3 { font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+.brief ul { padding-left: 1.1em; }
+.brief li { margin: 6px 0; max-width: 58ch; }
+.brief li::marker { color: var(--doc-fg2); }
+.before { margin-top: 12px; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--doc-fg2);
+          background: var(--doc-fill); border-radius: 10px; padding: 10px 14px; }
+.before b { font-weight: 400; color: var(--doc-fg); }
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 28px 0 14px; font-size: 13px; color: var(--doc-fg2); }
+.mockbar button { font: 500 13px/1 inherit; font-family: inherit; color: var(--doc-accent); background: var(--doc-fill);
+                  border: 0; border-radius: 8px; height: 30px; padding: 0 12px; cursor: pointer; }
+.mockbar label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.mockbar input { accent-color: var(--doc-accent); width: 15px; height: 15px; }
+.frame { border-radius: 14px; border: 1px solid var(--doc-sep); overflow: clip;
+         box-shadow: 0 30px 70px -30px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.05); }
+.chrome { height: 38px; display: flex; align-items: center; justify-content: center; position: relative;
+          background: var(--doc-panel); border-bottom: 1px solid var(--doc-sep); }
+.chrome i { position: absolute; left: 14px; top: 13px; width: 12px; height: 12px; border-radius: 50%; background: #ff5f57;
+            box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840; }
+.chrome span { font-size: 12px; color: var(--doc-fg2); background: var(--doc-fill); border-radius: 6px; padding: 3px 40px; }
+.hint { margin-top: 12px; font-size: 13px; color: var(--doc-fg2); }
+
+/* Arbitrages */
+.arbs { margin-top: 28px; display: grid; gap: 28px; }
+.arb { border: 0; padding: 0; min-width: 0; }
+.arb legend { font-size: 17px; font-weight: 650; letter-spacing: -.01em; padding: 0; }
+.arb .why { font-size: 14px; color: var(--doc-fg2); margin: 4px 0 10px; max-width: 70ch; }
+.opts { background: var(--doc-panel); border: 1px solid var(--doc-sep); border-radius: 12px; overflow: hidden; }
+.opt { display: grid; grid-template-columns: 20px 1fr; gap: 12px; padding: 12px 16px; cursor: pointer; align-items: start; }
+.opt + .opt { border-top: 1px solid var(--doc-sep); }
+.opt:hover { background: var(--doc-fill); }
+.opt input { accent-color: var(--doc-accent); width: 16px; height: 16px; margin-top: 2px; }
+.opt b { font-weight: 600; }
+.opt small { display: block; font-size: 13px; color: var(--doc-fg2); margin-top: 2px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; color: var(--doc-accent);
+       background: color-mix(in srgb, var(--doc-accent) 12%, transparent); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.copyzone { margin-top: 36px; }
+.copyzone label { font-weight: 600; font-size: 15px; }
+.copyzone textarea { display: block; width: 100%; margin-top: 8px; min-height: 72px; font: inherit; font-size: 14px; color: var(--doc-fg);
+                     background: var(--doc-panel); border: 1px solid var(--doc-sep); border-radius: 10px; padding: 10px 12px; resize: vertical; }
+.copyzone pre { margin-top: 18px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap;
+                background: var(--doc-fill); border-radius: 12px; padding: 14px 16px; }
+.copyrow { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.copybtn { font: 600 15px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; background: #0071e3; border: 0;
+           border-radius: 10px; height: 40px; padding: 0 22px; cursor: pointer; transition: transform .1s ease-out; }
+.copybtn:active { transform: scale(.97); }
+.copied { font-size: 14px; color: var(--doc-fg2); }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--doc-accent) 50%, transparent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .brief { grid-template-columns: 1fr; }
+  h1 { font-size: 32px; }
+}
+
+/* ---------- Maquette de l'application ---------- */
+.app {
+  --bg: #f5f5f7; --cell: #fff; --elev: #fff; --fill: rgba(118,118,128,.12); --fill-2: rgba(118,118,128,.07);
+  --label: #1d1d1f; --label-2: #6e6e73; --label-3: #747479; --sep: rgba(60,60,67,.14); --sep-strong: rgba(60,60,67,.3);
+  --accent: #0071e3; --accent-text: #0066cc; --accent-fill: rgba(0,113,227,.1);
+  --green: #1d7f37; --green-icon: #28b350; --green-fill: rgba(52,199,89,.14);
+  --orange: #a95600; --orange-icon: #f29100; --orange-fill: rgba(255,159,10,.16);
+  --red: #c9150c; --red-icon: #ff3b30; --red-fill: rgba(255,59,48,.11);
+  --bar: rgba(245,245,247,.78); --scrim: rgba(0,0,0,.26);
+  --sheet-shadow: 0 28px 64px -14px rgba(0,0,0,.3), 0 2px 10px rgba(0,0,0,.08);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.32,.72,0,1);
+}
+.app[data-theme="dark"] {
+  --bg: #1c1c1e; --cell: #2c2c2e; --elev: #323234; --fill: rgba(118,118,128,.24); --fill-2: rgba(118,118,128,.14);
+  --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #98989d; --sep: rgba(84,84,88,.55); --sep-strong: rgba(120,120,128,.6);
+  --accent: #0b74e5; --accent-text: #64b2ff; --accent-fill: rgba(10,132,255,.18);
+  --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
+  --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
+  --red: #ff6961; --red-icon: #ff453a; --red-fill: rgba(255,69,58,.16);
+  --bar: rgba(28,28,30,.78); --scrim: rgba(0,0,0,.5);
+  --sheet-shadow: 0 28px 64px -14px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06);
+}
+@media (prefers-color-scheme: dark) {
+  .app[data-theme="auto"] {
+    --bg: #1c1c1e; --cell: #2c2c2e; --elev: #323234; --fill: rgba(118,118,128,.24); --fill-2: rgba(118,118,128,.14);
+    --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #98989d; --sep: rgba(84,84,88,.55); --sep-strong: rgba(120,120,128,.6);
+    --accent: #0b74e5; --accent-text: #64b2ff; --accent-fill: rgba(10,132,255,.18);
+    --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
+    --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
+    --red: #ff6961; --red-icon: #ff453a; --red-fill: rgba(255,69,58,.16);
+    --bar: rgba(28,28,30,.78); --scrim: rgba(0,0,0,.5);
+    --sheet-shadow: 0 28px 64px -14px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06);
+  }
+}
+.app { position: relative; min-height: 780px; background: var(--bg); color: var(--label); overflow: clip;
+       font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+       font-variant-numeric: tabular-nums; transition: background-color .3s ease, color .3s ease; }
+.app ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.app svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app button { font-family: inherit; color: inherit; }
+.app :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; border-radius: 8px; }
+
+.bar { position: sticky; top: 0; z-index: 3; height: 48px; display: flex; align-items: center; justify-content: space-between;
+       padding: 0 20px; background: var(--bar); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+       border-bottom: 1px solid var(--sep); }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13px; }
+.appicon { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: #fff;
+           background: linear-gradient(180deg, #3d8bfd, #0062d6); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.appicon svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.runstate { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--label-2); }
+.rs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--label-3); transition: background-color .25s; }
+.runstate[data-s="run"] .rs-dot { background: var(--accent); }
+.runstate[data-s="ask"] .rs-dot { background: var(--orange-icon); }
+.runstate[data-s="done"] .rs-dot { background: var(--green-icon); }
+
+.main { max-width: 880px; margin: 0 auto; padding: 28px 28px 40px; display: flex; flex-direction: column; gap: 18px; }
+
+.period { display: flex; align-items: center; gap: 4px; margin-left: -6px; }
+.nav { width: 30px; height: 30px; border-radius: 50%; border: 0; background: none; display: grid; place-items: center; color: var(--accent-text); cursor: pointer; }
+.nav:hover:not(:disabled) { background: var(--fill-2); }
+.nav:active:not(:disabled) { transform: scale(.92); }
+.nav:disabled { color: var(--label-3); opacity: .45; cursor: default; }
+.ptitle { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; }
+.ptitle:hover { background: var(--fill-2); }
+.ptitle h1 { font-size: 28px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; max-width: none; color: var(--label); }
+.ptitle svg { color: var(--label-3); width: 14px; height: 14px; stroke-width: 2.2; margin-top: 4px; }
+.ptitle select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.ptitle select:disabled { cursor: default; }
+.ptitle:has(select:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+.now-tag { font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--accent-fill); border-radius: 999px; padding: 2px 9px; margin-left: 4px; }
+.sh-head { position: relative; padding-right: 60px !important; }
+.sh-close { position: absolute; top: 16px; right: 18px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--fill); color: var(--label-2); display: grid; place-items: center; cursor: pointer; }
+.sh-close:hover { background: color-mix(in srgb, var(--label) 14%, transparent); color: var(--label); }
+.sh-close svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.sh-note { margin: 10px 0 4px; font-size: 13px; color: var(--accent-text); background: var(--accent-fill); border-radius: 8px; padding: 8px 12px; }
+.prog-btns { display: flex; gap: 8px; }
+.soc-row.act { cursor: pointer; }
+.soc-row.act:hover { background: var(--fill-2); }
+.soc-sub .hint-act { color: var(--accent-text); }
+.pnote { font-size: 13px; color: var(--label-2); margin: -12px 0 0 2px; }
+.refuse { font-size: 13px; color: var(--red); margin: -8px 0 0 2px; max-width: 70ch; }
+.refuse:empty { display: none; }
+
+.app h2 { margin: 0; }
+.app .gh { font-size: 13px; font-weight: 600; color: var(--label-2); margin: 6px 0 -10px 16px; }
+.group { background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.cell { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 13px 16px; position: relative; }
+.cell[hidden] + .cell::before { display: none; }
+.cell + .cell::before { content: ""; position: absolute; top: 0; left: 60px; right: 0; border-top: 1px solid var(--sep); }
+.glyph { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: #fff; }
+.glyph svg { width: 17px; height: 17px; }
+.g-blue { background: #0a7cff; } .g-gray { background: #8e8e93; }
+.ct .t { font-weight: 600; font-size: 14.5px; }
+.ct .s { font-size: 13px; color: var(--label-2); margin-top: 1px; max-width: 62ch; }
+
+.btn { height: 30px; padding: 0 15px; border-radius: 8px; border: 0; font: 600 13px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+       cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+       transition: transform .1s ease-out, background-color .15s, opacity .15s, filter .15s; }
+.btn:active:not([aria-disabled="true"]) { transform: scale(.96); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary:hover:not([aria-disabled="true"]) { filter: brightness(1.08); }
+.btn.tinted { background: var(--accent-fill); color: var(--accent-text); }
+.btn.tinted:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+.btn.danger { background: var(--red-fill); color: var(--red); }
+.btn.danger:hover { background: color-mix(in srgb, var(--red-icon) 18%, transparent); }
+.btn.plain { background: var(--fill); color: var(--label); }
+.btn[aria-disabled="true"] { opacity: .38; cursor: not-allowed; }
+.btn svg { width: 13px; height: 13px; }
+
+.progress .cell { grid-template-columns: minmax(0, 1fr) auto; padding: 16px; }
+.track { height: 4px; border-radius: 2px; background: var(--fill); margin-top: 10px; overflow: hidden; }
+.track span { display: block; height: 100%; background: var(--accent); border-radius: 2px; transform-origin: left; transform: scaleX(.02);
+              transition: transform .6s var(--ease); }
+.progress[data-ask] .track span { background: var(--orange-icon); }
+
+.result .cell { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.result .ri { width: 30px; height: 30px; display: grid; place-items: center; }
+.result .ri svg { width: 26px; height: 26px; }
+.banner { display: flex; gap: 10px; align-items: flex-start; background: var(--red-fill); color: var(--red); border-radius: 12px; padding: 12px 16px; font-size: 13.5px; }
+
+/* Sociétés */
+.soc { position: relative; }
+.soc + .soc::before { content: ""; position: absolute; top: 0; left: 66px; right: 0; border-top: 1px solid var(--sep); }
+.soc-line { display: flex; align-items: stretch; }
+.pick { display: flex; align-items: center; padding-left: 16px; cursor: pointer; }
+.pick input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.soc-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 36px minmax(0, 1fr) 24px 14px; gap: 14px; align-items: center;
+           padding: 13px 16px; background: none; border: 0; text-align: left; font: inherit; border-radius: 12px; cursor: default; }
+.soc-row[aria-expanded] { cursor: pointer; }
+.soc-row[aria-expanded]:hover { background: var(--fill-2); }
+.mono { width: 36px; height: 36px; border-radius: 9px; background: var(--c); color: #fff; display: grid; place-items: center;
+        font-size: 13px; font-weight: 700; letter-spacing: .01em; }
+.soc[data-level="skipped"] .mono { opacity: .35; }
+.soc-name { display: block; font-weight: 600; font-size: 15px; letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-sub { display: block; font-size: 13px; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc[data-level="warn"] .soc-sub { color: var(--orange); }
+.soc[data-level="error"] .soc-sub { color: var(--red); }
+.counters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.counters:empty { display: none; }
+.counters .src { font-size: 12px; font-weight: 600; color: var(--label-2); margin-right: 2px; }
+.chip { font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 9px; background: var(--fill); color: var(--label-2); }
+.chip.ok { background: var(--green-fill); color: var(--green); }
+.chip.warn { background: var(--orange-fill); color: var(--orange); }
+.chip.info { background: var(--accent-fill); color: var(--accent-text); }
+.chip { animation: pop .3s var(--ease); }
+@keyframes pop { from { opacity: 0; transform: scale(.92); } }
+.st { width: 24px; height: 24px; display: grid; place-items: center; }
+.st svg { width: 22px; height: 22px; animation: swap .25s var(--ease); }
+@keyframes swap { from { opacity: 0; transform: scale(.7); } }
+.result .ok { color: var(--green-icon); } .result .warn { color: var(--orange-icon); } .result .error { color: var(--red-icon); }
+.st .pending { color: var(--label-3); stroke-dasharray: 2.4 3; }
+.st .ok { color: var(--green-icon); } .st .warn { color: var(--orange-icon); } .st .error { color: var(--red-icon); }
+.st .spin { color: var(--accent); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.disc { color: var(--label-3); transition: transform .3s var(--ease); }
+.disc svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.soc-row:not([aria-expanded]):not(.act) .disc { visibility: hidden; }
+.soc-row[aria-expanded="true"] .disc { transform: rotate(90deg); }
+.soc-detail { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); }
+.soc-detail > div { overflow: hidden; }
+.soc.open .soc-detail { grid-template-rows: 1fr; }
+.msgs { list-style: none; padding: 0 20px 16px 66px; display: grid; gap: 10px; }
+.msgs li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; font-size: 13px; }
+.msgs li svg { margin-top: 2px; }
+.msgs li.warn svg { color: var(--orange-icon); } .msgs li.error svg { color: var(--red-icon); }
+.msgs .mt { font-weight: 600; }
+.msgs .md { color: var(--label-2); overflow-wrap: anywhere; }
+.msgs .src-tag { font-size: 11px; font-weight: 600; color: var(--label-2); background: var(--fill); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.msgs a, .tx-links a { color: var(--accent-text); text-decoration: none; }
+.msgs a:hover, .tx-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Journal */
+.journal { background: var(--cell); border-radius: 12px; }
+.journal summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; font-weight: 600; font-size: 14px; border-radius: 12px; }
+.journal summary::-webkit-details-marker { display: none; }
+.journal summary:hover { background: var(--fill-2); }
+.journal summary .count { font-weight: 400; color: var(--label-2); font-size: 13px; }
+.journal summary .disc { margin-left: auto; }
+.journal[open] summary .disc { transform: rotate(90deg); }
+.logs { font: 12px/1.6 var(--mono); color: var(--label-2); max-height: 220px; overflow: auto; padding: 4px 16px 14px; border-top: 1px solid var(--sep); }
+.logs div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.logs .err { color: var(--red); } .logs .att { color: var(--orange); }
+.logs:empty::before { content: "Rien pour l'instant."; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+
+/* Feuille « Justificatifs manquants » */
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 4; opacity: 0; transition: opacity .28s ease; }
+.scrim.on { opacity: 1; }
+.sheet { position: absolute; z-index: 5; left: 50%; top: 64px; width: min(660px, calc(100% - 32px)); max-height: calc(100% - 84px);
+         display: flex; flex-direction: column; background: var(--elev); border-radius: 14px; box-shadow: var(--sheet-shadow);
+         transform: translate(-50%, 18px) scale(.985); opacity: 0; transition: transform .42s var(--ease), opacity .25s ease; }
+.sheet.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.app[data-sheet="inline"] .sheet { position: static; width: auto; max-height: none; transform: none; opacity: 1;
+                                    box-shadow: 0 0 0 1.5px var(--orange-icon); background: var(--cell); }
+.app[data-sheet="inline"] .scrim { display: none; }
+.sh-head { padding: 20px 24px 10px; }
+.sh-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -.012em; }
+.sh-head p { font-size: 13px; color: var(--label-2); margin-top: 3px; }
+.sh-head h2:focus { outline: none; }
+.sh-list { overflow: auto; padding: 0 24px; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.tx { padding: 16px 0 18px; border-top: 1px solid var(--sep); border-radius: 2px; transition: background-color .2s; }
+.tx-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.tx-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.tx-src { font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 1px 7px; background: var(--fill); color: var(--label); }
+.tx-ref { font: 12px var(--mono); color: var(--label-2); overflow-wrap: anywhere; }
+.tx-date { font-size: 13px; color: var(--label-2); }
+.tx-right { text-align: right; display: grid; justify-items: end; gap: 5px; }
+.tx-amt { font-size: 20px; font-weight: 700; letter-spacing: -.015em; line-height: 1.1; }
+.badge { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; transition: background-color .2s, color .2s; }
+.badge.miss { background: var(--red-fill); color: var(--red); }
+.badge.done { background: var(--green-fill); color: var(--green); }
+.badge.retry { background: var(--accent-fill); color: var(--accent-text); }
+.tx-cause { font-size: 13.5px; margin-top: 8px; max-width: 60ch; transition: color .2s; }
+.tx-cause.partial { color: var(--orange); } .tx-cause.missing { color: var(--red); }
+.tx-cause.solved { color: var(--label-3); text-decoration: line-through; text-decoration-color: var(--sep-strong); }
+.tx-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 6px; font-size: 13px; }
+.tx-links svg { width: 11px; height: 11px; vertical-align: -1px; margin-left: 2px; stroke-width: 2; }
+.tx-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tg { height: 30px; padding: 0 12px; border-radius: 8px; border: 0; background: var(--fill); color: var(--label);
+      font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      transition: background-color .15s, color .15s, transform .1s ease-out; }
+.tg:hover { background: color-mix(in srgb, var(--label) 13%, transparent); }
+.tg:active { transform: scale(.96); }
+.tg svg { width: 14px; height: 14px; }
+.tg .ck { display: none; }
+.tg[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.tg[aria-pressed="true"] .ck { display: block; }
+label.tg:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tx-files { list-style: none; padding: 0; margin-top: 10px; display: grid; gap: 6px; }
+.tx-files:empty { display: none; }
+.tx-files li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 13px;
+               background: var(--fill-2); border-radius: 8px; padding: 7px 10px; animation: rise .26s var(--ease); }
+.tx-files li svg { color: var(--accent-text); }
+.tx-files .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-files .fs { color: var(--label-2); font-size: 12px; }
+.tx-files button { border: 0; background: none; color: var(--accent-text); font: 500 12.5px -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; padding: 2px 4px; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+.tx-refused { font-size: 12.5px; color: var(--red); margin-top: 8px; }
+.tx-refused:empty { display: none; }
+.tx-drop { margin-top: 10px; border: 1.5px dashed var(--sep-strong); border-radius: 10px; padding: 9px 12px; text-align: center;
+           font-size: 12.5px; color: var(--label-3); transition: border-color .15s, background-color .15s, color .15s; }
+.tx.drag .tx-drop { border-color: var(--accent); background: var(--accent-fill); color: var(--accent-text); }
+.sh-foot { border-top: 1px solid var(--sep); padding: 14px 24px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: end; }
+.app[data-sheet="inline"] .sh-foot { position: sticky; bottom: 0; background: var(--cell); border-radius: 0 0 12px 12px; }
+.sum { font-size: 13px; }
+.sum.ok { color: var(--green); font-weight: 600; }
+.sum ul { list-style: none; padding: 0; margin-top: 3px; }
+.sum li { color: var(--red); }
+.sum .again { color: var(--accent-text); margin-top: 3px; }
+.sh-btns { display: flex; gap: 8px; }
+.sh-foot .refuse { grid-column: 1 / -1; margin: 0; }
+
+@media (max-width: 700px) {
+  .main { padding: 20px 14px 32px; }
+  .cell { grid-template-columns: 30px minmax(0, 1fr); }
+  .cell > .btn { grid-column: 2; justify-self: start; }
+  .result .cell > .btn { grid-column: 2; }
+  .sh-foot { grid-template-columns: 1fr; }
+  .tx-head { grid-template-columns: 1fr; }
+  .tx-right { justify-items: start; text-align: left; grid-auto-flow: column; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app *, .app *::before { animation: none !important; transition-property: opacity, background-color, color !important; }
+  .sheet, .sheet.on { transform: translate(-50%, 0); }
+  .st .spin { animation: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>QontoUpdate fait peau neuve</h1>
+  <p class="lede">Une vraie fenêtre d'application, une liste des sociétés qu'on lit d'un coup d'œil, et un second bouton pour joindre les justificatifs sans générer le mois.</p>
+  <p class="meta">Spec 009 · arbitrages tranchés, ajouts à valider · 9 décembre 2026 · la référence reste <code>specs/009-refonte-visuelle/spec.md</code></p>
+
+  <h2>En bref</h2>
+  <div class="brief">
+    <section>
+      <h3>Constat</h3>
+      <ul>
+        <li>Colonne de 500 px sombre et néon : titres en dégradé, majuscules espacées, halos. Le journal brut prend la moitié de l'écran.</li>
+        <li>La liste qui se remplit est une pile de phrases sans hiérarchie, jusqu'à douze lignes :
+          <div class="before" aria-label="Exemple de l'affichage actuel">Amazon · ADN-Dev : <b>2 jointe(s) · 1 sans justificatif</b><br>Bouygues · ADN-Dev : <b>0 jointe(s) · 1 sans justificatif</b><br>Free · ADN-Dev : <b>1 jointe(s) · 0 sans justificatif</b><br>Zoomalia · Solio : <b>2 jointe(s) · 0 sans justificatif</b></div></li>
+        <li>L'état d'une société est éclaté en trois endroits : la pastille, cette liste et l'encadré « Problèmes ».</li>
+        <li>Un seul bouton, qui lance tout. Pour joindre seulement une facture oubliée, il faut régénérer le mois entier.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Ce qu'on propose</h3>
+      <ul>
+        <li>Une direction Apple : police système (aucune ressource distante), listes groupées, couleurs système, clair ou sombre.</li>
+        <li>Le mois devient le titre de la fenêtre. En dessous, deux actions expliquées : <b>Générer le mois</b> et <b>Joindre les justificatifs</b>.</li>
+        <li>Une ligne par société : état, compteurs Amazon lisibles et problèmes qu'on déplie. Free, Bouygues et Zoomalia n'ont plus de ligne.</li>
+        <li>La carte « Justificatifs manquants » est remise en forme. Son fonctionnement ne change pas. Le journal est replié.</li>
+        <li>Un <code>DESIGN.md</code> et un <code>PRODUCT.md</code> sont écrits à la fin, d'après l'écran construit.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Ce qu'on ne fait pas</h3>
+      <ul>
+        <li>On ne touche pas au traitement complet : relevés, Bourse Direct, scraping, zip, noms de fichiers.</li>
+        <li>Free, Bouygues et Zoomalia ne sont ni désactivés ni supprimés : ils tournent toujours et joignent leurs factures.</li>
+        <li>Pas de framework, pas de nouvelle page, pas de réglages dans l'interface. L'API Flask garde ses contrats, avec seulement <code>mode</code> en plus.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Risque</h3>
+      <ul>
+        <li>Tout le JS de l'interface est réécrit, donc la carte de décision peut régresser (dépôts, retraits, attente des envois). On reprend sa logique telle quelle et on ne change que le rendu. Les tests 003 sont rejoués, et on fait un essai réel sur un mois clos.</li>
+        <li>En mode « Joindre les justificatifs », une facture jointe n'entre dans le zip qu'à la prochaine génération du mois. C'est voulu, et c'est écrit sous le bouton.</li>
+      </ul>
+    </section>
+  </div>
+
+  <h2>Maquette</h2>
+  <p class="sub">Elle se manipule : lance l'une des deux actions, joins un fichier dans la feuille (un mauvais format est refusé), déplie une société orange ou rouge. Les arbitrages plus bas la modifient en direct.</p>
+  <div class="mockbar">
+    <button type="button" id="resetMock">Réinitialiser</button>
+    <label><input type="checkbox" id="failMock"> Simuler un échec (relevé Qonto de Solio indisponible)</label>
+    <span>Aperçu :</span>
+    <label><input type="radio" name="theme" value="auto" checked> Comme le Mac</label>
+    <label><input type="radio" name="theme" value="light"> Clair</label>
+    <label><input type="radio" name="theme" value="dark"> Sombre</label>
+  </div>
+
+  <div class="frame">
+    <div class="chrome"><i aria-hidden="true"></i><span>localhost:8000</span></div>
+    <div class="app" id="app" data-theme="auto" data-sheet="sheet">
+      <header class="bar">
+        <div class="brand"><span class="appicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>QontoUpdate</div>
+        <div class="runstate" id="runState" data-s="idle" aria-live="polite"><span class="rs-dot"></span><span id="runStateText">Prêt</span></div>
+      </header>
+      <main class="main">
+        <div>
+          <div class="period">
+            <button class="nav" id="prevM" type="button" aria-label="Mois précédent"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <div class="ptitle"><h1 id="monthTitle">—</h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              <select id="monthSel" aria-label="Mois à traiter"></select></div><span class="now-tag" id="nowTag" hidden>en cours</span>
+            <button class="nav" id="nextM" type="button" aria-label="Mois suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
+        </div>
+        <p class="refuse" id="monthMsg" role="alert"></p>
+        <div class="banner" id="globalBanner" hidden></div>
+
+        <section class="group result" id="result" hidden aria-live="polite">
+          <div class="cell"><span class="ri" id="resIcon"></span>
+            <div class="ct"><div class="t" id="resTitle"></div><div class="s" id="resSub"></div></div>
+          </div>
+        </section>
+
+        <section class="group launch" id="launch" aria-label="Lancer">
+          <div class="cell" id="rowFull">
+            <span class="glyph g-blue"><svg viewBox="0 0 24 24"><path d="M3.5 7.5h17v3.5h-17zM5 11v8.5h14V11M10 14.5h4"/></svg></span>
+            <div class="ct"><div class="t">Générer le mois</div><div class="s">Relevés Qonto et Bourse Direct, justificatifs, puis zip copié dans le dossier de chaque société.</div></div>
+            <button class="btn primary" id="goFull" type="button">Générer</button>
+          </div>
+          <div class="cell">
+            <span class="glyph g-gray"><svg viewBox="0 0 24 24"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></span>
+            <div class="ct"><div class="t">Joindre les justificatifs</div><div class="s">Factures Amazon, Bouygues, Free, Zoomalia, Google et CDVI récupérées puis jointes sur Qonto. Ni relevé, ni zip : elles entreront dans le zip à la prochaine génération.</div></div>
+            <button class="btn tinted" id="goAtt" type="button">Joindre</button>
+          </div>
+        </section>
+
+        <section class="group progress" id="progress" hidden>
+          <div class="cell">
+            <div class="ct"><div class="t" id="progTitle"></div><div class="s" id="progSub"></div><div class="track"><span id="progBar"></span></div></div>
+            <div class="prog-btns"><button class="btn tinted" id="reopenBtn" type="button" hidden>Ouvrir la décision</button>
+            <button class="btn danger" id="stopBtn" type="button"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/></svg>Arrêter</button></div>
+          </div>
+        </section>
+
+        <div id="inlineSlot"></div>
+
+        <h2 class="gh">Sociétés</h2>
+        <section class="group socs" id="socs"></section>
+
+        <details class="journal" id="journal">
+          <summary>Journal <span class="count" id="logCount"></span><span class="disc"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+          <div class="logs" id="logs" aria-live="off"></div>
+        </details>
+      </main>
+
+      <div class="scrim" id="scrim" hidden></div>
+      <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+        <header class="sh-head"><h2 id="sheetTitle" tabindex="-1"></h2><p id="sheetIntro"></p><p class="sh-note" id="sheetNote" hidden></p>
+          <button class="sh-close" id="sheetClose" type="button" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+        <div class="sh-list" id="txList"></div>
+        <footer class="sh-foot">
+          <div class="sum" id="sum" aria-live="polite"></div>
+          <div class="sh-btns">
+            <button class="btn danger" id="haltBtn" type="button">Arrêter ici</button>
+            <button class="btn primary" id="goBtn" type="button">Continuer</button>
+          </div>
+          <p class="refuse" id="sheetRefuse" role="alert"></p>
+        </footer>
+      </section>
+    </div>
+  </div>
+  <p class="hint">Données fictives. À essayer : la flèche › jusqu'au mois en cours ; décocher une société ; fermer la feuille avec la croix puis cliquer sur ADN-Dev ; à la fin, cliquer sur ADN-Dev (orange) pour joindre un fichier après coup.</p>
+
+  <h2>Arbitrages tranchés le 9 décembre</h2>
+  <div class="brief">
+    <section>
+      <h3>Retenus tels que proposés</h3>
+      <ul>
+        <li><b>R1</b> : l'apparence suit le réglage clair/sombre du Mac.</li>
+        <li><b>R2</b> : la carte « Justificatifs manquants » est une feuille au premier plan.</li>
+        <li><b>R3</b> : « Joindre les justificatifs » est autorisé sur le mois en cours.</li>
+        <li><b>R4</b> : le journal est replié par défaut.</li>
+        <li><b>R5</b> : les problèmes Free, Bouygues et Zoomalia restent visibles dans le détail de la société.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Ajouts demandés (nouveau dans la maquette)</h3>
+      <ul>
+        <li><b>Mois en cours</b> : aucun message d'erreur. La ligne « Générer le mois » disparaît, et seule « Joindre les justificatifs » reste.</li>
+        <li><b>Sociétés au choix</b> : une case par société, toutes cochées par défaut. C'est R6 modifié.</li>
+        <li><b>Fermer puis rouvrir</b> : la feuille a une croix (ou Échap). Le traitement reste en pause, et un clic sur la société, ou sur « Ouvrir la décision », la rouvre.</li>
+        <li><b>Après la fin</b> : un clic sur une société qui a des justificatifs manquants rouvre la feuille avec « Joindre un fichier ». L'envoi part directement sur Qonto. Après une génération, il faut régénérer le mois pour que le fichier entre dans le zip, et la feuille le dit.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const app = $('#app');
+
+  /* ---------- Arbitrages tranchés ---------- */
+  const R = { R1: 'auto', R2: 'sheet', R3: 'oui', R4: 'ferme', R5: 'visible', R6: 'choix' };
+  document.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => { R.R1 = r.value; applyArbs(); }));
+
+  function applyArbs() {
+    app.dataset.theme = R.R1;
+    app.dataset.sheet = R.R2;
+    placeSheet();
+    $('#journal').open = R.R4 === 'ouvert';
+    checkMonth();
+    renderSocs();
+  }
+
+  /* ---------- Icônes ---------- */
+  const I = {
+    pending: '<svg viewBox="0 0 24 24" class="pending"><circle cx="12" cy="12" r="8.5"/></svg>',
+    running: '<svg viewBox="0 0 24 24" class="spin"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" /></svg>',
+    ok: '<svg viewBox="0 0 24 24" class="ok"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.8"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" class="warn"><path d="M12 3.8L2.9 19.5h18.2z"/><path d="M12 10v4.2M12 17h.01"/></svg>',
+    error: '<svg viewBox="0 0 24 24" class="error"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>',
+    skipped: '<svg viewBox="0 0 24 24" class="pending"><path d="M7 12h10"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+    out: '<svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>',
+    up: '<svg viewBox="0 0 24 24"><path d="M12 15V4.5M8 8.5l4-4 4 4M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>',
+    doc: '<svg viewBox="0 0 24 24"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5zM14 3.5v5h5"/></svg>',
+    check: '<svg viewBox="0 0 24 24" class="ck"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    retry: '<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg>',
+  };
+
+  /* ---------- Mois ---------- */
+  const MONTHS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const now = new Date();
+  const months = [];
+  for (let i = 0; i <= 12; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ value: d.getFullYear() + '_' + String(d.getMonth() + 1).padStart(2, '0'),
+                  lower: MONTHS[d.getMonth()] + ' ' + d.getFullYear(), current: i === 0,
+                  nextName: MONTHS[(d.getMonth() + 1) % 12] });
+  }
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const sel = $('#monthSel');
+  months.forEach((m, i) => { const o = new Option(cap(m.lower) + (m.current ? ' (en cours)' : ''), m.value); if (i === 1) o.selected = true; sel.add(o); });
+  const month = () => months[sel.selectedIndex];
+  sel.addEventListener('change', checkMonth);
+  $('#prevM').addEventListener('click', () => { if (sel.selectedIndex < months.length - 1) { sel.selectedIndex++; checkMonth(); } });
+  $('#nextM').addEventListener('click', () => { if (sel.selectedIndex > 0) { sel.selectedIndex--; checkMonth(); } });
+
+  function checkMonth() {
+    const m = month();
+    $('#monthTitle').textContent = cap(m.lower);
+    $('#nowTag').hidden = !m.current;
+    $('#prevM').disabled = state.running || sel.selectedIndex === months.length - 1;
+    $('#nextM').disabled = state.running || sel.selectedIndex === 0;
+    sel.disabled = state.running;
+    // Mois en cours : pas de message, la génération complète n'est simplement pas proposée.
+    $('#rowFull').hidden = m.current;
+    const none = R.R6 === 'choix' && !state.picked.size;
+    ['#goFull', '#goAtt'].forEach(b => $(b).setAttribute('aria-disabled', String(none)));
+    $('#monthMsg').textContent = none ? 'Coche au moins une société dans la liste.' : '';
+  }
+
+  /* ---------- Sociétés et état ---------- */
+  const SOCS = [
+    { id: 'adn-dev', name: 'ADN-Dev', mono: 'AD', color: '#5856d6' },
+    { id: 'adn-group', name: 'ADN-Group', mono: 'AG', color: '#a04fb5' },
+    { id: 'solio', name: 'Solio', mono: 'SO', color: '#137a91' },
+  ];
+  const HIDDEN_SOURCES = ['Free', 'Bouygues', 'Zoomalia'];
+  const state = { running: false, mode: null, soc: {}, picked: new Set(SOCS.map(s => s.id)), open: new Set(), ask: false, idx: 0, list: [], logs: 0 };
+  const run = { id: 0 };
+  function resetSocs() { SOCS.forEach(s => { state.soc[s.id] = { level: 'pending', step: '', msgs: [], amazon: null, missing: [] }; }); }
+  resetSocs();
+
+  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+  function view(id) {
+    const st = state.soc[id];
+    const msgs = st.msgs.filter(m => R.R5 === 'visible' || !HIDDEN_SOURCES.includes(m.source));
+    let level = st.level;
+    if (level === 'warn' && !msgs.length) level = 'ok';
+    return { level, msgs };
+  }
+
+  function subText(id, v) {
+    const st = state.soc[id];
+    switch (v.level) {
+      case 'running': return st.step || 'En cours…';
+      case 'skipped': return 'Non sélectionnée';
+      case 'ok': return st.done || 'Terminé, rien à signaler';
+      case 'warn': return plural(v.msgs.length, 'point à vérifier', 'points à vérifier');
+      case 'error': { const e = v.msgs.find(m => m.level === 'error'); return 'Échec : ' + (e ? e.text.charAt(0).toLowerCase() + e.text.slice(1) : 'traitement interrompu'); }
+      default: return 'En attente';
+    }
+  }
+
+  function amazonChips(a) {
+    if (!a) return '';
+    if (!a.joined && !a.left && !a.pending) return '<span class="src">Amazon</span><span class="chip">Aucune transaction ce mois-ci</span>';
+    let h = '<span class="src">Amazon</span>';
+    if (a.joined || (!a.left && !a.pending)) h += `<span class="chip ok">${plural(a.joined, 'jointe', 'jointes')}${a.partial ? ` dont ${plural(a.partial, 'partielle', 'partielles')}` : ''}</span>`;
+    if (a.left) h += `<span class="chip warn">${a.left} sans justificatif</span>`;
+    if (a.pending) h += `<span class="chip info">${a.pending} en attente de décision</span>`;
+    return h;
+  }
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function msgHtml(m) {
+    let detail = esc(m.detail || '');
+    if (m.link) detail += ` · <a href="${m.link[0]}" target="_blank" rel="noopener">${esc(m.link[1])}</a>`;
+    return `<li class="${m.level}">${m.level === 'error' ? I.error : I.warn}<div><div class="mt">${esc(m.text)}${m.source ? `<span class="src-tag">${m.source}</span>` : ''}</div>${detail ? `<div class="md">${detail}</div>` : ''}</div></li>`;
+  }
+
+  function renderSocs() {
+    const box = $('#socs');
+    const keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.soc : null;
+    box.innerHTML = '';
+    SOCS.forEach(s => {
+      const v = view(s.id);
+      const st = state.soc[s.id];
+      const el = document.createElement('div');
+      el.className = 'soc' + (state.open.has(s.id) && v.msgs.length ? ' open' : '');
+      el.dataset.level = v.level;
+      const canPick = R.R6 === 'choix' && !state.running;
+      const act = rowAction(s.id);
+      el.innerHTML = `<div class="soc-line">${canPick ? `<label class="pick"><input type="checkbox" ${state.picked.has(s.id) ? 'checked' : ''} aria-label="Traiter ${s.name}"></label>` : ''}
+        <button class="soc-row${act ? ' act' : ''}" type="button" data-soc="${s.id}" ${act ? 'aria-haspopup="dialog"' : ''} ${v.msgs.length ? `aria-expanded="${state.open.has(s.id)}"` : act ? '' : 'tabindex="-1"'}>
+          <span class="mono" style="--c:${s.color}" aria-hidden="true">${s.mono}</span>
+          <span class="soc-main"><span class="soc-name">${s.name}</span><span class="soc-sub">${esc(subText(s.id, v))}${act ? `<span class="hint-act"> · ${act === 'reopen' ? 'clique pour ouvrir la décision' : 'clique pour joindre ' + plural(st.missing.length, 'justificatif', 'justificatifs')}</span>` : ''}</span><span class="counters">${amazonChips(st.amazon)}</span></span>
+          <span class="st" aria-label="${v.level}">${I[v.level] || I.pending}</span>
+          <span class="disc" aria-hidden="true">${I.chev}</span>
+        </button></div>
+        <div class="soc-detail"><div><ul class="msgs">${v.msgs.map(msgHtml).join('')}</ul></div></div>`;
+      const row = el.querySelector('.soc-row');
+      row.addEventListener('click', () => {
+        if (act === 'reopen') { reopen(); return; }
+        if (act === 'after') { state.open.add(s.id); openAfter(s); }
+        if (!v.msgs.length) return;
+        if (act === 'after') { el.classList.add('open'); row.setAttribute('aria-expanded', 'true'); return; }
+        state.open.has(s.id) ? state.open.delete(s.id) : state.open.add(s.id);
+        el.classList.toggle('open', state.open.has(s.id));
+        row.setAttribute('aria-expanded', String(state.open.has(s.id)));
+      });
+      const cb = el.querySelector('.pick input');
+      if (cb) cb.addEventListener('change', () => { cb.checked ? state.picked.add(s.id) : state.picked.delete(s.id); checkMonth(); });
+      box.appendChild(el);
+    });
+    if (keep) { const r = box.querySelector(`[data-soc="${keep}"]`); if (r) r.focus({ preventScroll: true }); }
+  }
+
+  function rowAction(id) {
+    if (state.ask && state.sheetHidden && state.askSoc === id) return 'reopen';
+    const st = state.soc[id];
+    if (!state.running && st.missing && st.missing.length) return 'after';
+    return null;
+  }
+
+  function setSoc(id, patch) {
+    // L'icône ne se réanime que si le niveau change : le reste se met à jour sans bruit.
+    Object.assign(state.soc[id], patch);
+    renderSocs();
+    renderProgress();
+  }
+
+  /* ---------- Journal ---------- */
+  function log(text, kind) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    if (kind) d.className = kind;
+    const box = $('#logs');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
+    box.appendChild(d);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+    state.logs++;
+    $('#logCount').textContent = '· ' + plural(state.logs, 'ligne', 'lignes');
+  }
+
+  /* ---------- Progression et résultat ---------- */
+  function renderRunState() {
+    const rs = $('#runState');
+    const s = state.ask ? 'ask' : state.running ? 'run' : state.finished ? 'done' : 'idle';
+    rs.dataset.s = s;
+    $('#runStateText').textContent = { idle: 'Prêt', run: 'En cours', ask: 'Ta décision est attendue', done: 'Terminé' }[s];
+  }
+
+  function renderProgress() {
+    const p = $('#progress');
+    p.hidden = !state.running;
+    $('#launch').hidden = state.running;
+    renderRunState();
+    if (!state.running) return;
+    const n = state.list.length, s = state.list[state.idx];
+    $('#progTitle').textContent = (state.mode === 'full' ? 'Génération de ' : 'Justificatifs de ') + state.month.lower;
+    $('#progSub').textContent = `${s.name} · ${state.idx + 1} sur ${n}` + (state.ask ? ' · en attente de ta décision' : '');
+    if (state.ask) p.setAttribute('data-ask', ''); else p.removeAttribute('data-ask');
+    $('#reopenBtn').hidden = !(state.ask && state.sheetHidden);
+    const lvl = state.soc[s.id].level;
+    const frac = (state.idx + (lvl === 'running' ? 0.5 : lvl === 'pending' ? 0.1 : 1)) / n;
+    $('#progBar').style.transform = `scaleX(${Math.max(0.03, frac)})`;
+  }
+
+  function renderResult() {
+    const f = state.finished, box = $('#result');
+    if (!f) { box.hidden = true; return; }
+    box.hidden = false;
+    const lv = state.list.map(s => view(s.id).level);
+    const ok = lv.filter(l => l === 'ok').length, warn = lv.filter(l => l === 'warn').length, err = lv.filter(l => l === 'error').length;
+    let title, sub, icon;
+    if (f.kind === 'halted') {
+      title = 'Arrêté à ta demande'; icon = I.error;
+      sub = f.mode === 'full' ? 'Pas de zip pour ADN-Dev, et les sociétés suivantes n\'ont pas été traitées. Les fichiers déposés sont bien joints sur Qonto.'
+                              : 'Les fichiers déposés sont joints sur Qonto. Les sociétés suivantes n\'ont pas été traitées.';
+    } else if (f.kind === 'stopped') {
+      title = 'Traitement arrêté'; icon = I.error;
+      sub = 'Tu peux relancer quand tu veux : ce qui est déjà joint sur Qonto est conservé.';
+    } else {
+      title = f.mode === 'full' ? `${cap(f.month.lower)} généré` : `Justificatifs de ${f.month.lower} joints`;
+      icon = err ? I.error : warn ? I.warn : I.ok;
+      sub = [ok && `${ok} sans problème`, warn && `${warn} à vérifier`, err && `${plural(err, 'en échec', 'en échec')}`].filter(Boolean).join(' · ')
+          + (warn || err ? '. Déplie une société pour voir le détail.' : '.');
+      if (f.mode === 'full' && !err) sub += ' Les zips sont dans le dossier de chaque société.';
+    }
+    $('#resIcon').innerHTML = icon; $('#resTitle').textContent = title; $('#resSub').textContent = sub;
+  }
+
+  /* ---------- Simulation du traitement ---------- */
+  class Stop extends Error {}
+  const sleep = ms => new Promise((res, rej) => { const id = run.id; setTimeout(() => (run.id === id ? res() : rej(new Stop('stop'))), ms); });
+  const step = (id, text) => { setSoc(id, { step: text }); };
+
+  const AMZ = 'https://www.amazon.fr/gp/css/order-history';
+  const ITEMS = [
+    { id: 't1', source: 'Amazon', amount: '49,90 €', date: '12/11/2026', ref: 'Commande 403-5582913-2207531',
+      cause: 'Facture partielle : 39,90 € sur 49,90 €. Le reste vient sans doute d\'un vendeur tiers.', severity: 'partial',
+      choices: ['attach', 'retry'], attachLabel: 'Joindre la facture trouvée (39,90 €)',
+      links: [[AMZ, 'Voir la commande sur Amazon'], ['https://www.amazon.fr/gp/help/customer/display.html', 'Demander une facture']] },
+    { id: 't2', source: 'Amazon', amount: '12,99 €', date: '18/11/2026', ref: 'Commande 171-0934417-6650718',
+      cause: 'Aucune facture disponible sur Amazon pour cette commande.', severity: 'missing', choices: ['retry'],
+      links: [[AMZ, 'Voir la commande sur Amazon'], ['https://www.amazon.fr/gp/help/customer/display.html', 'Demander une facture']] },
+    { id: 't3', source: 'Bouygues', amount: '35,99 €', date: '05/11/2026', ref: 'Prélèvement Bouygues Telecom',
+      cause: 'Facture du 27/10 introuvable dans « Mes factures ».', severity: 'missing', choices: ['retry'],
+      links: [['https://www.bouyguestelecom.fr/mon-compte', 'Ouvrir Mes factures']] },
+  ];
+  const label = it => `${it.source} ${it.amount} du ${it.date.slice(0, 5)}`;
+
+  const PROCESS = {
+    async 'adn-dev'(s, mode) {
+      setSoc(s.id, { level: 'running', step: 'Connexion à Qonto…' });
+      log('>>>>>>>>>>>> START PROCESS for adn-dev <<<<<<<<<<<<');
+      await sleep(650);
+      if (mode === 'full') { step(s.id, 'Téléchargement du relevé Qonto…'); await sleep(650); log('Statement downloaded from Qonto API: 2026-11-adn-dev.pdf'); }
+      step(s.id, 'Recherche des factures Amazon…'); log(`Amazon : 4 transaction(s) de ${state.month.lower} sans justificatif`);
+      await sleep(900);
+      setSoc(s.id, { amazon: { joined: 2, pending: 2 } });
+      step(s.id, 'Recherche des factures Bouygues et Free…'); log('Free : 1 jointe(s) · 0 sans justificatif');
+      await sleep(800);
+      step(s.id, 'En attente de ta décision');
+      log('⏸ En attente de ta décision pour 3 transaction(s) (2 Amazon, 1 Bouygues)', 'att');
+      const ans = await askDecision(s, ITEMS);
+      const att = ITEMS.filter(it => ans[it.id].attached), retry = ITEMS.filter(it => ans[it.id].retry);
+      const missing = ITEMS.filter(it => !ans[it.id].attached && !ans[it.id].retry);
+      const amzAtt = att.filter(it => it.source === 'Amazon').length;
+      if (ans.action === 'stop') {
+        const files = ITEMS.reduce((n, it) => n + ans[it.id].files, 0);
+        setSoc(s.id, { level: 'error', amazon: { joined: 2 + amzAtt, left: 2 - amzAtt },
+          msgs: [{ level: 'error', text: 'Arrêté à ta demande', detail: 'il manque : ' + missing.concat(retry).map(label).join(', ') + (files ? ` (${plural(files, 'fichier joint', 'fichiers joints')} sur Qonto avant l'arrêt)` : '') }] });
+        state.soc[s.id].missing = missing.concat(retry);
+        state.open.add(s.id);
+        throw new Stop('halt');
+      }
+      step(s.id, 'Jointure sur Qonto…'); att.forEach(it => log(`Justificatif joint : ${label(it)}`)); await sleep(600);
+      if (retry.length) { step(s.id, 'Nouvelle recherche…'); await sleep(900); retry.forEach(it => log(`${label(it)} : toujours introuvable`, 'att')); }
+      const left = missing.concat(retry);
+      state.soc[s.id].missing = left;
+      const msgs = left.map(it => ({ itemId: it.id, level: 'warn', source: it.source, text: `Transaction ${it.source} sans justificatif`, detail: `${it.amount} le ${it.date}`, link: it.links[0] }));
+      setSoc(s.id, { amazon: { joined: 2 + amzAtt, partial: att.includes(ITEMS[0]) ? 1 : 0, left: left.filter(it => it.source === 'Amazon').length } });
+      if (mode === 'full') { step(s.id, 'Téléchargement des justificatifs et création du zip…'); await sleep(900); log('Zip file is saved: ~/Documents/Compta/ADN-Dev'); }
+      setSoc(s.id, { level: msgs.length ? 'warn' : 'ok', msgs, done: mode === 'full' ? 'Terminé, zip copié' : 'Terminé, tout est joint' });
+    },
+    async 'adn-group'(s, mode) {
+      setSoc(s.id, { level: 'running', step: 'Connexion à Qonto…' });
+      log('>>>>>>>>>>>> START PROCESS for adn-group <<<<<<<<<<<<');
+      await sleep(600);
+      const msgs = [];
+      if (mode === 'full') {
+        step(s.id, 'Relevés Bourse Direct…'); await sleep(900);
+        log('Bourse Direct : Relevé_de_compte_Bourse_Direct.pdf, Relevé_de_titres_Bourse_Direct.pdf');
+        step(s.id, 'Téléchargement du relevé Qonto…'); await sleep(600);
+      }
+      step(s.id, 'Recherche des factures Amazon…'); await sleep(700);
+      setSoc(s.id, { amazon: { joined: 0, left: 0 } });
+      if (mode === 'full') {
+        step(s.id, 'Création du zip…'); await sleep(800);
+        log('File not copied. User choose to don\'t override.', 'att');
+        msgs.push({ level: 'warn', text: 'Zip non copié : un fichier du même nom existe déjà', detail: '~/Documents/Compta/ADN-Group/2026_11_adn-group.zip' });
+      }
+      setSoc(s.id, { level: msgs.length ? 'warn' : 'ok', msgs, done: mode === 'full' ? 'Terminé, zip copié' : 'Rien à joindre ce mois-ci' });
+    },
+    async solio(s, mode) {
+      setSoc(s.id, { level: 'running', step: 'Connexion à Qonto…' });
+      log('>>>>>>>>>>>> START PROCESS for solio <<<<<<<<<<<<');
+      await sleep(600);
+      const msgs = [];
+      if (mode === 'full') {
+        step(s.id, 'Téléchargement du relevé Qonto…'); await sleep(700);
+        if ($('#failMock').checked) {
+          log('[ERREUR] Relevé Qonto non récupéré', 'err');
+          msgs.push({ level: 'error', text: 'Relevé Qonto non récupéré', detail: `le relevé de ${state.month.lower} n'est pas encore publié par Qonto (attendu : 2026-11-solio.pdf)` });
+        }
+      }
+      step(s.id, 'Recherche des factures Amazon…'); await sleep(700);
+      setSoc(s.id, { amazon: { joined: 1, left: 0 } });
+      step(s.id, 'Recherche des factures Zoomalia…'); await sleep(800);
+      msgs.push({ level: 'warn', source: 'Zoomalia', text: 'Même facture jointe deux fois', detail: 'Zoomalia_FA2611042.pdf sur 24,90 € le 03/11 et 24,90 € le 21/11' });
+      if (mode === 'full') { step(s.id, 'Création du zip…'); await sleep(700); }
+      const level = msgs.some(m => m.level === 'error') ? 'error' : msgs.length ? 'warn' : 'ok';
+      setSoc(s.id, { level, msgs, done: mode === 'full' ? 'Terminé, zip copié' : 'Terminé, tout est joint' });
+    },
+  };
+
+  async function start(mode) {
+    if (state.running) return;
+    const m = month();
+    const btn = mode === 'full' ? $('#goFull') : $('#goAtt');
+    if (btn.getAttribute('aria-disabled') === 'true') { $('#monthMsg').animate?.([{ opacity: .3 }, { opacity: 1 }], 300); sel.focus(); return; }
+    const list = SOCS.filter(s => R.R6 === 'toutes' || state.picked.has(s.id));
+    if (!list.length) { $('#monthMsg').textContent = 'Coche au moins une société dans la liste.'; return; }
+    run.id++;
+    Object.assign(state, { running: true, mode, month: m, list, idx: 0, finished: null, ask: false, logs: 0 });
+    state.open.clear();
+    resetSocs();
+    SOCS.forEach(s => { if (!list.includes(s)) state.soc[s.id].level = 'skipped'; });
+    $('#logs').innerHTML = ''; $('#logCount').textContent = '';
+    log(mode === 'full' ? '============ LAUNCH the COMPLET generation ==============' : '============ LAUNCH attachments only ==============');
+    checkMonth(); renderResult(); renderSocs(); renderProgress();
+    $('#stopBtn').focus({ preventScroll: true });
+    let kind = 'done';
+    try {
+      for (let i = 0; i < list.length; i++) { state.idx = i; renderProgress(); await PROCESS[list[i].id](list[i], mode); }
+    } catch (e) {
+      kind = e.message === 'halt' ? 'halted' : 'stopped';
+      if (kind === 'halted') list.slice(state.idx + 1).forEach(s => {
+        state.soc[s.id] = { level: 'error', msgs: [{ level: 'error', text: 'Non traitée', detail: 'arrêt demandé sur ' + list[state.idx].name }], amazon: null };
+      });
+    }
+    finish(kind);
+  }
+
+  function finish(kind) {
+    if (kind === 'stopped' && state.ask && state.askSoc) state.soc[state.askSoc].missing = items.filter(it => !choices[it.id].found && !choices[it.id].files.length);
+    if (kind === 'stopped') SOCS.forEach(s => {
+      const st = state.soc[s.id];
+      if (st.level === 'running' || st.level === 'pending') { st.level = 'error'; st.msgs = st.msgs.concat([{ level: 'error', text: 'Arrêt demandé par l\'utilisateur', detail: '' }]); }
+    });
+    closeDecision();
+    state.running = false; state.ask = false;
+    state.finished = { kind, mode: state.mode, month: state.month };
+    log(kind === 'done' ? '============ DONE ============' : '✗ Script arrêté', kind === 'done' ? '' : 'err');
+    checkMonth(); renderSocs(); renderProgress(); renderResult();
+  }
+
+  $('#goFull').addEventListener('click', () => start('full'));
+  $('#goAtt').addEventListener('click', () => start('attachments'));
+  $('#reopenBtn').addEventListener('click', () => reopen());
+  $('#stopBtn').addEventListener('click', () => { if (!state.running) return; run.id++; if (pending) pending.reject(new Stop('stop')); });
+
+  /* ---------- Feuille « Justificatifs manquants » ---------- */
+  const sheet = $('#sheet'), scrim = $('#scrim');
+  let pending = null, items = [], choices = {}, uploading = [], decisionToken = 0;
+
+  function placeSheet() {
+    const inline = R.R2 === 'inline';
+    const target = inline ? $('#inlineSlot') : app;
+    if (sheet.parentElement !== target) target.appendChild(sheet);
+    if (!sheet.hidden) {
+      scrim.hidden = inline;
+      requestAnimationFrame(() => { sheet.classList.add('on'); if (!inline) scrim.classList.add('on'); });
+    }
+  }
+
+  let sheetMode = 'run', sheetSoc = null, sheetTok = 0;
+
+  function showSheet() {
+    sheetTok++;
+    sheet.hidden = false;
+    placeSheet();
+    setTimeout(() => $('#sheetTitle').focus({ preventScroll: R.R2 !== 'inline' }), 60);
+    if (R.R2 === 'inline') sheet.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function hideSheet() {
+    sheet.classList.remove('on'); scrim.classList.remove('on');
+    const tok = ++sheetTok;
+    setTimeout(() => { if (tok === sheetTok) { sheet.hidden = true; scrim.hidden = true; } }, 300);
+  }
+
+  function fillSheet(s, list, after) {
+    items = list; choices = {}; uploading = []; decisionToken++;
+    list.forEach(it => { choices[it.id] = { found: false, retry: false, files: [], refused: '' }; });
+    $('#sheetTitle').textContent = `Justificatifs manquants · ${s.name} · ${state.month.lower}`;
+    $('#sheetIntro').textContent = after
+      ? `${plural(list.length, 'transaction', 'transactions')} toujours sans justificatif. Dépose le fichier, il part directement sur Qonto.`
+      : `${plural(list.length, 'transaction', 'transactions')} de ${state.month.lower} sans facture trouvée. Joins le fichier si tu l'as, sinon décide en bas. Tu peux fermer et revenir : le traitement t'attend.`;
+    const note = $('#sheetNote');
+    note.hidden = !(after && state.finished && state.finished.mode === 'full');
+    note.textContent = 'Le zip de ce mois est déjà fait : régénère le mois pour y faire entrer ces fichiers.';
+    $('#sheetRefuse').textContent = '';
+    const box = $('#txList'); box.innerHTML = '';
+    list.forEach(it => { box.appendChild(buildTx(it, after)); refreshTx(it); });
+    [$('#goBtn'), $('#haltBtn')].forEach(b => b.setAttribute('aria-disabled', 'false'));
+    box.inert = false;
+    refreshFoot();
+  }
+
+  function askDecision(s, list) {
+    return new Promise((resolve, reject) => {
+      pending = { resolve, reject };
+      sheetMode = 'run'; sheetSoc = s.id;
+      fillSheet(s, list, false);
+      state.ask = true; state.askSoc = s.id; state.sheetHidden = false; renderProgress();
+      showSheet();
+    });
+  }
+
+  function reopen() {
+    if (!pending) return;
+    state.sheetHidden = false; renderProgress(); renderSocs();
+    showSheet();
+  }
+
+  function openAfter(s) {
+    if (state.running) return;
+    sheetMode = 'after'; sheetSoc = s.id;
+    fillSheet(s, state.soc[s.id].missing.slice(), true);
+    showSheet();
+  }
+
+  function closeSheet() {
+    if (sheet.hidden) return;
+    hideSheet();
+    if (sheetMode === 'run' && pending) { state.sheetHidden = true; renderProgress(); renderSocs(); }
+  }
+  $('#sheetClose').addEventListener('click', closeSheet);
+  app.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+
+  function closeDecision() {
+    pending = null; state.ask = false; state.sheetHidden = false;
+    hideSheet();
+  }
+
+  const isMissing = it => { const c = choices[it.id]; return !c.found && !c.files.length; };
+  const fileSize = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' Ko' : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+  const nodeOf = it => $(`#txList .tx[data-id="${it.id}"]`);
+
+  function buildTx(it, after) {
+    const c = choices[it.id];
+    const tx = document.createElement('article');
+    tx.className = 'tx'; tx.dataset.id = it.id;
+    tx.innerHTML = `
+      <div class="tx-head">
+        <div class="tx-id"><span class="tx-src">${it.source}</span><span class="tx-ref">${esc(it.ref)}</span><span class="tx-date">le ${it.date}</span></div>
+        <div class="tx-right"><span class="tx-amt">${it.amount}</span><span class="badge"></span></div>
+      </div>
+      <p class="tx-cause ${it.severity}">${esc(it.cause)}</p>
+      <div class="tx-links">${it.links.map(([h, l]) => `<a href="${h}" target="_blank" rel="noopener">${esc(l)}${I.out}</a>`).join('')}</div>
+      <div class="tx-actions" role="group" aria-label="Actions pour ${esc(label(it))}"></div>
+      <ul class="tx-files"></ul>
+      <p class="tx-refused" role="alert"></p>
+      <div class="tx-drop">ou glisse ici un PDF, JPG ou PNG (15 Mo max)</div>`;
+    const group = tx.querySelector('.tx-actions');
+    const toggle = (text, kind, icon, fn) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tg'; b.dataset.kind = kind;
+      b.setAttribute('aria-pressed', 'false'); b.innerHTML = I.check + icon + `<span>${esc(text)}</span>`;
+      b.addEventListener('click', fn); group.appendChild(b);
+    };
+    if (!after && it.choices.includes('attach')) toggle(it.attachLabel, 'found', I.doc, () => {
+      c.found = !c.found; if (c.found) c.retry = false; refreshTx(it); refreshFoot();
+    });
+    const lab = document.createElement('label'); lab.className = 'tg';
+    lab.innerHTML = I.up + '<span>Joindre un fichier</span>';
+    const input = document.createElement('input');
+    input.type = 'file'; input.className = 'vh'; input.multiple = true; input.accept = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
+    input.addEventListener('change', () => { const picked = [...input.files]; input.value = ''; addFiles(it, picked); });
+    lab.appendChild(input); group.appendChild(lab);
+    if (!after && it.choices.includes('retry')) toggle('Réessayer', 'retry', I.retry, () => {
+      c.retry = !c.retry; if (c.retry) { c.found = false; c.files = []; c.refused = ''; } refreshTx(it); refreshFoot();
+    });
+    tx.addEventListener('dragover', e => { e.preventDefault(); tx.classList.add('drag'); });
+    tx.addEventListener('dragleave', e => { if (!tx.contains(e.relatedTarget)) tx.classList.remove('drag'); });
+    tx.addEventListener('drop', e => { e.preventDefault(); tx.classList.remove('drag'); addFiles(it, [...e.dataTransfer.files]); });
+    return tx;
+  }
+
+  function refreshTx(it) {
+    const tx = nodeOf(it); if (!tx) return;
+    const c = choices[it.id];
+    const [cls, text] = c.retry ? ['retry', 'à rechercher'] : !isMissing(it) ? ['done', 'justifiée'] : ['miss', 'manquante'];
+    const badge = tx.querySelector('.badge'); badge.className = 'badge ' + cls; badge.textContent = text;
+    tx.querySelector('.tx-cause').classList.toggle('solved', !isMissing(it));
+    tx.querySelectorAll('.tg[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === 'found' ? c.found : c.retry)));
+    tx.querySelector('label.tg span').textContent = c.files.length ? 'Ajouter un fichier' : 'Joindre un fichier';
+    const ul = tx.querySelector('.tx-files'); ul.innerHTML = '';
+    c.files.forEach(f => {
+      const li = document.createElement('li');
+      li.innerHTML = `${I.doc}<span class="fn" title="${esc(f.name)}">${esc(f.name)}</span><span class="fs">${fileSize(f.size)}</span>`;
+      const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = 'Retirer'; rm.setAttribute('aria-label', 'Retirer ' + f.name);
+      rm.addEventListener('click', () => { c.files = c.files.filter(x => x !== f); c.refused = ''; refreshTx(it); refreshFoot(); });
+      li.appendChild(rm); ul.appendChild(li);
+    });
+    tx.querySelector('.tx-refused').textContent = c.refused || '';
+  }
+
+  function refreshFoot() {
+    const missing = items.filter(it => isMissing(it) && !choices[it.id].retry);
+    const retrying = items.filter(it => choices[it.id].retry);
+    const sum = $('#sum'), go = $('#goBtn'), halt = $('#haltBtn');
+    sum.className = 'sum'; sum.innerHTML = '';
+    if (sheetMode === 'after') {
+      const ready = items.filter(it => choices[it.id].files.length);
+      sum.textContent = ready.length ? `${plural(ready.length, 'transaction sera justifiée', 'transactions seront justifiées')} sur Qonto.` : 'Ajoute un fichier sur au moins une transaction.';
+      if (ready.length) sum.classList.add('ok');
+      go.textContent = 'Joindre sur Qonto'; go.setAttribute('aria-disabled', String(!ready.length));
+      halt.textContent = 'Fermer'; halt.className = 'btn plain'; halt.hidden = false;
+      return;
+    }
+    halt.textContent = 'Arrêter ici'; halt.className = 'btn danger';
+    if (!missing.length && !retrying.length) {
+      sum.classList.add('ok'); sum.textContent = 'Tout est justifié.';
+      go.textContent = 'Joindre et continuer'; halt.hidden = true; return;
+    }
+    if (missing.length) {
+      const h = document.createElement('div'); h.textContent = `Il manquera ${plural(missing.length, 'justificatif', 'justificatifs')} :`;
+      const ul = document.createElement('ul');
+      missing.forEach(it => { const li = document.createElement('li'); li.textContent = label(it); ul.appendChild(li); });
+      sum.append(h, ul);
+    }
+    if (retrying.length) { const r = document.createElement('div'); r.className = 'again'; r.textContent = `${retrying.length} à rechercher de nouveau en continuant.`; sum.appendChild(r); }
+    go.textContent = missing.length ? `Continuer sans ${missing.length > 1 ? 'eux' : 'lui'}` : 'Continuer';
+    halt.hidden = false;
+  }
+
+  const MAGIC = { pdf: [[0x25, 0x50, 0x44, 0x46]], png: [[0x89, 0x50, 0x4e, 0x47]], jpg: [[0xff, 0xd8]], jpeg: [[0xff, 0xd8]] };
+  async function refusal(file, c) {
+    const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+    if (!file.size) return `« ${file.name} » est vide.`;
+    if (!MAGIC[ext]) return `« ${file.name} » refusé : PDF, JPG ou PNG seulement.`;
+    if (file.size > 15 * 1048576) return `« ${file.name} » refusé : ${fileSize(file.size)}, 15 Mo maximum.`;
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (!MAGIC[ext].some(m => m.every((b, i) => head[i] === b))) return `« ${file.name} » refusé : le contenu n'est pas un vrai ${ext.toUpperCase()}.`;
+    if (c.files.some(f => f.name === file.name && f.size === file.size)) return `« ${file.name} » est déjà déposé.`;
+    return '';
+  }
+
+  function addFiles(it, files) {
+    const p = (async () => {
+      const c = choices[it.id], tok = decisionToken, refusals = [];
+      c.refused = '';
+      for (const f of files) {
+        const why = await refusal(f, c);
+        if (tok !== decisionToken) return;
+        if (why) { refusals.push(why); continue; }
+        c.files.push({ name: f.name, size: f.size }); c.retry = false;
+        refreshTx(it); refreshFoot();
+      }
+      c.refused = refusals.join(' ');
+      refreshTx(it); refreshFoot();
+    })();
+    uploading.push(p); p.finally(() => { uploading = uploading.filter(x => x !== p); });
+  }
+
+  async function submitAfter() {
+    const go = $('#goBtn');
+    if (go.getAttribute('aria-disabled') === 'true') return;
+    [go, $('#haltBtn')].forEach(b => b.setAttribute('aria-disabled', 'true'));
+    go.textContent = 'Envoi…';
+    $('#txList').inert = true;
+    while (uploading.length) await Promise.all(uploading.slice());
+    await new Promise(r => setTimeout(r, 700));
+    const st = state.soc[sheetSoc];
+    const done = items.filter(it => choices[it.id].files.length);
+    done.forEach(it => log(`Justificatif joint sur Qonto : ${label(it)} (${plural(choices[it.id].files.length, 'fichier', 'fichiers')})`));
+    const ids = done.map(it => it.id);
+    st.missing = st.missing.filter(it => !ids.includes(it.id));
+    st.msgs = st.msgs.filter(m => !ids.includes(m.itemId));
+    const amz = done.filter(it => it.source === 'Amazon').length;
+    if (st.amazon && amz) { st.amazon.joined += amz; st.amazon.left = Math.max(0, (st.amazon.left || 0) - amz); }
+    if (st.level === 'warn' && !st.msgs.length) { st.level = 'ok'; st.done = 'Tout est joint maintenant'; }
+    hideSheet(); renderSocs(); renderResult();
+  }
+
+  async function submit(action) {
+    if (sheetMode === 'after') { if (action === 'stop') hideSheet(); else submitAfter(); return; }
+    const go = $('#goBtn');
+    if (!pending || go.getAttribute('aria-disabled') === 'true') return;
+    [go, $('#haltBtn')].forEach(b => b.setAttribute('aria-disabled', 'true'));
+    $('#txList').inert = true;
+    while (uploading.length) await Promise.all(uploading.slice());
+    if (!pending) return;
+    const ans = { action };
+    items.forEach(it => { const c = choices[it.id]; ans[it.id] = { attached: c.found || c.files.length > 0, retry: c.retry, files: c.files.length }; });
+    const p = pending;
+    closeDecision(); renderProgress(); renderSocs();
+    p.resolve(ans);
+  }
+  $('#goBtn').addEventListener('click', () => submit('continue'));
+  $('#haltBtn').addEventListener('click', () => submit('stop'));
+
+  // Un fichier lâché hors d'une transaction ne doit pas remplacer la page.
+  document.addEventListener('dragover', e => { if (!e.target.closest || !e.target.closest('#txList .tx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+  document.addEventListener('drop', e => { if (!e.target.closest || !e.target.closest('#txList .tx')) e.preventDefault(); });
+
+  /* ---------- Réinitialisation ---------- */
+  $('#resetMock').addEventListener('click', () => {
+    run.id++; if (pending) { const p = pending; pending = null; p.reject(new Stop('reset')); }
+    closeDecision();
+    Object.assign(state, { running: false, finished: null, ask: false, sheetHidden: false, logs: 0 });
+    state.open.clear(); resetSocs();
+    $('#logs').innerHTML = ''; $('#logCount').textContent = '';
+    sel.selectedIndex = 1;
+    setTimeout(() => { state.running = false; state.finished = null; checkMonth(); renderSocs(); renderProgress(); renderResult(); }, 0);
+  });
+
+  applyArbs();
+  renderProgress();
+})();
+</script>
+</body>
+</html>
