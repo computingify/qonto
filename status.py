@@ -28,6 +28,7 @@ class Level:
     OK = "ok"
     WARN = "warn"
     ERROR = "error"
+    SKIPPED = "skipped"     # société non sélectionnée (spec 009, R6)
 
 
 def _name(society):
