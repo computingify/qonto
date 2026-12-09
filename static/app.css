@@ -15,7 +15,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1c1c1e; --cell: #2c2c2e; --elev: #323234; --fill: rgba(118,118,128,.24); --fill-2: rgba(118,118,128,.14);
-    --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #98989d; --sep: rgba(84,84,88,.55); --sep-strong: rgba(120,120,128,.6);
+    --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #a1a1a6; --sep: rgba(84,84,88,.55); --sep-strong: rgba(120,120,128,.6);
     --accent: #0b74e5; --accent-text: #64b2ff; --accent-fill: rgba(10,132,255,.18);
     --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
     --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
