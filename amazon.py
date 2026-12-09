@@ -7,7 +7,7 @@ de la référence Qonto (« 406-5893060-4448314 AMZN Mktp FR 5SC0HUQNCTU0ODQ4 »
 figure dans le PDF de la facture.
 
 - F1 : repérer les transactions Amazon sans justificatif, dans la période
-  (mois généré) ou hors période (signalées seulement, arbitrage A1).
+  (mois généré) ; le hors période est ignoré (spec 008, annule A1).
 - F2 : facture trouvée et montant identique → jointe sans rien demander.
 - F3 : sinon → décision regroupée par société (A3), sans délai (A4).
 - F4 : amazon.fr dans Google Chrome installé, profil réservé à l'application

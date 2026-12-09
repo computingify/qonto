@@ -334,7 +334,7 @@ class TelecomStep(sources.Step):
                 and t.get("amount") and sources.transaction_month(t) == (self.year, self.month)]
 
     def has_activity(self):
-        return bool(self.inside or self.outside or self.checked_ok or self.checked_bad)
+        return bool(self.inside or self.checked_ok or self.checked_bad)
 
     def extra_summary(self):
         text = ""

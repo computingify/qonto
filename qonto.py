@@ -291,7 +291,7 @@ class Qonto:
         """Spec 001 et 002 : factures Amazon, Free et Bouygues des transactions du mois,
         avec une seule carte de décision par société pour les trois sources."""
         year, month = Qonto.requestedDate.year, Qonto.requestedDate.month
-        # Un an en arrière pour repérer aussi les oublis hors période (A1).
+        # Un an d'historique, uniquement pour l'anti-doublon (spec 008) : le hors période est ignoré.
         since = (datetime(year, month, 1) - relativedelta(months=12)).strftime("%Y-%m-%dT00:00:00Z")
         try:
             transactions = sources.fetch_transactions(Qonto.baseUrl, Qonto.genericHeaders, since)

@@ -121,7 +121,7 @@ class F1Reperage(Base):
         self.run_steps([step], ask)
         self.assertEqual(self.attached, [])
         self.assertEqual(ask.asked, [])
-        self.assertTrue(any("hors période" in w and "octobre 2026" in w for w in self.report.warnings))
+        self.assertFalse(any("hors période" in w for w in self.report.warnings))
         self.assertEqual(self.reads, [])        # rien à traiter : le site n'est pas ouvert
 
 
