@@ -206,13 +206,13 @@ class F3Etape(unittest.TestCase):
         self.assertEqual(self.attached, [])
         self.assertEqual(step.left_ids, {"c"})
 
-    def test_hors_periode_signale_seulement(self):
+    def test_hors_periode_ignore(self):
         ask = FakeAsk()
         nov = debit("n", 33.45, "38F0UUP92G71BSC5", date="2026-11-09")
         self.step([nov], ask)
         self.assertEqual(self.attached, [])
         self.assertEqual(ask.asked, [])
-        self.assertTrue(any("hors période" in w and "novembre 2026" in w for w in self.report.warnings))
+        self.assertFalse(any("hors période" in w for w in self.report.warnings))
 
     def test_deja_justifiee_jamais_touchee(self):
         ask = FakeAsk()

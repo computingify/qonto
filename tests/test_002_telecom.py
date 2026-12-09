@@ -136,14 +136,36 @@ class F1Reperage(Base):
         self.assertEqual(items["x"]["choices"], [decision.RETRY])
         self.assertEqual(step.left_ids, {"x", "r"})
 
-    def test_hors_periode_signale_et_justifiee_ignoree(self):
+    def test_source_hors_periode_seulement_sans_activite(self):
+        ask = FakeAsk()
+        step = self.free([free("o", "1503236843", "2026-10-06")], 2026, 11, ask=ask)
+        with mock.patch("decision.summary") as summary:
+            self.run_steps([step], ask)
+        self.assertFalse(step.has_activity())
+        summary.assert_not_called()
+        self.assertNotIn("hors période", self.output)
+
+    def test_controle_impossible_affiche_la_carte(self):
+        ask = FakeAsk()
+        step = self.free([free("j", "1510870586", "2026-11-05", attachments=["a"])], 2026, 11, ask=ask)
+
+        def broken(transaction):
+            raise RuntimeError("Qonto injoignable")
+        step.names_of = broken
+        with mock.patch("decision.summary") as summary:
+            self.run_steps([step], ask)
+        self.assertTrue(any("impossible" in w for w in self.report.warnings))
+        summary.assert_called_once()
+        self.assertIn("1 contrôle(s) impossible(s)", summary.call_args[0][1])
+
+    def test_hors_periode_et_justifiee_ignorees(self):
         ask = FakeAsk()
         step = self.free([free("o", "1503236843", "2026-10-06"),
                           free("j", "1510870586", "2026-11-05", attachments=["a"])], 2026, 11, ask=ask)
         self.run_steps([step], ask)
         self.assertEqual(self.attached, [])
         self.assertEqual(ask.asked, [])
-        self.assertTrue(any("hors période" in w and "octobre 2026" in w for w in self.report.warnings))
+        self.assertFalse(any("hors période" in w for w in self.report.warnings))
 
 
 class F2Free(Base):

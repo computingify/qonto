@@ -206,8 +206,7 @@ class Step:
     def prepare(self):
         """Joint ce qui est sûr ; renvoie [(transaction, found)] à décider."""
         self.inside, self.outside = self.select(self.transactions)
-        print(f"{self.source} : {len(self.inside)} transaction(s) de {self.period} sans justificatif, "
-              f"{len(self.outside)} hors période")
+        print(f"{self.source} : {len(self.inside)} transaction(s) de {self.period} sans justificatif")
         pending = []
         for transaction in self.inside:
             found = self.find(transaction)
@@ -256,16 +255,11 @@ class Step:
                          source=self.source)
 
     def finish(self):
-        if self.outside:
-            months = sorted({transaction_month(t) for t in self.outside})
-            self.report.warning(
-                f"{len(self.outside)} transaction(s) {self.source} sans justificatif hors période",
-                "à traiter avec la génération de " + ", ".join(month_label(y, m) for y, m in months))
         self.check_existing()
         text = f"{self.joined} jointe(s)"
         if self.partial:
             text += f" dont {self.partial} partielle(s)"
-        text += f" · {len(self.left_ids)} sans justificatif · {len(self.outside)} hors période"
+        text += f" · {len(self.left_ids)} sans justificatif"
         text += self.extra_summary()
         if self.has_activity():
             decision.summary(self.society, text, source=self.source)
@@ -333,7 +327,7 @@ def run_steps(society, period, steps, ask=decision.ask):
             elif transaction["id"] in step.left_ids:
                 missing.append(missing_label(step, transaction))
         if stopping:
-            for step in steps:          # récap par source et hors période, même à l'arrêt
+            for step in steps:          # récap par source, même à l'arrêt
                 step.finish()
             raise StopRequested(getattr(society, "value", society), missing,
                                 sum(step.files_joined for step in steps))
