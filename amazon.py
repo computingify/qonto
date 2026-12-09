@@ -420,6 +420,9 @@ class AmazonStep(sources.Step):
         return self._cache[order]
 
     # --- Contrat du socle ---
+    def belongs(self, transaction):
+        return is_amazon(transaction)
+
     def select(self, transactions):
         return split_by_period(transactions, self.year, self.month)
 

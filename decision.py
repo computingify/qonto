@@ -116,12 +116,13 @@ def answer_line(decision_id, items, action=CONTINUE):
     return ANSWER_PREFIX + json.dumps({"id": decision_id, "action": action, "items": items}, ensure_ascii=False)
 
 
-def summary(society, text, stdout=None, source="Amazon", joined=0, partial=0, left=0, pending=0):
+def summary(society, text, stdout=None, source="Amazon", joined=0, partial=0, left=0, pending=0, already=0):
     """Ligne « <source> » d'une société (Amazon, Free, Bouygues…). Le texte reste le repli ;
-    `joined`, `partial`, `left` et `pending` sont les compteurs structurés (spec 009, F2)."""
+    `joined`, `partial`, `left` et `pending` sont les compteurs structurés (spec 009, F2) ;
+    `already` compte les transactions du mois déjà justifiées avant l'exécution."""
     stdout = stdout or sys.stdout
     payload = {"society": getattr(society, "value", society), "source": source, "text": text,
-               "joined": joined, "partial": partial, "left": left, "pending": pending}
+               "joined": joined, "partial": partial, "left": left, "pending": pending, "already": already}
     stdout.write(AMAZON_PREFIX + json.dumps(payload, ensure_ascii=False) + "\n")
     stdout.flush()
 

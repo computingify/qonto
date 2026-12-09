@@ -202,10 +202,11 @@
                 return text ? `<span class="src">Amazon</span><span class="chip">${esc(text)}</span>` : '';
             }
             const left = state.data.left[id] ? state.data.left[id].items.filter(it => (it.source || 'Amazon') === 'Amazon').length : (c.left || 0);
-            const a = { joined: (c.joined || 0) + (state.extra[id] || 0), partial: c.partial || 0, left, pending: state.running ? (c.pending || 0) : 0 };
-            if (!a.joined && !a.left && !a.pending) return '<span class="src">Amazon</span><span class="chip">Aucune transaction ce mois-ci</span>';
+            const a = { joined: (c.joined || 0) + (state.extra[id] || 0), partial: c.partial || 0, left, pending: state.running ? (c.pending || 0) : 0, already: c.already || 0 };
+            if (!a.joined && !a.left && !a.pending && !a.already) return '<span class="src">Amazon</span><span class="chip">Aucune transaction ce mois-ci</span>';
             let h = '<span class="src">Amazon</span>';
-            if (a.joined || (!a.left && !a.pending)) h += `<span class="chip ok">${plural(a.joined, 'jointe', 'jointes')}${a.partial ? ` dont ${plural(a.partial, 'partielle', 'partielles')}` : ''}</span>`;
+            if (a.joined) h += `<span class="chip ok">${plural(a.joined, 'jointe', 'jointes')}${a.partial ? ` dont ${plural(a.partial, 'partielle', 'partielles')}` : ''}</span>`;
+            if (a.already) h += `<span class="chip ok">${plural(a.already, 'déjà justifiée', 'déjà justifiées')}</span>`;
             if (a.left) h += `<span class="chip warn">${a.left} sans justificatif</span>`;
             if (a.pending) h += `<span class="chip info">${a.pending} en attente de décision</span>`;
             return h;

@@ -173,6 +173,7 @@ class Step:
         self.uploaded = {}              # {id de transaction: [fichiers déposés joints]} (spec 003)
         self.files_joined = 0
         self.partial = 0
+        self.already = 0                # du mois, déjà justifiées sur Qonto avant cette exécution
         self.outside = []
         self.inside = []
 
@@ -189,13 +190,17 @@ class Step:
     def link(self, transaction, found):
         raise NotImplementedError
 
+    def belongs(self, transaction):
+        raise NotImplementedError
+
     # Points d'extension facultatifs.
     def has_activity(self):
         """Faut-il publier une ligne de récapitulatif ? (Amazon : toujours.)"""
         return True
 
     def extra_summary(self):
-        return ""
+        """Fin du texte de récapitulatif (les télécoms détaillent leur contrôle à la place)."""
+        return f" · {self.already} déjà justifiée(s)" if self.already else ""
 
     def check_existing(self):
         """Contrôle des justificatifs déjà joints (spec 002, F4)."""
@@ -208,6 +213,8 @@ class Step:
     def prepare(self):
         """Joint ce qui est sûr ; renvoie [(transaction, found)] à décider."""
         self.inside, self.outside = self.select(self.transactions)
+        self.already = sum(1 for t in self.transactions if t.get("attachment_ids") and t.get("amount")
+                           and transaction_month(t) == (self.year, self.month) and self.belongs(t))
         print(f"{self.source} : {len(self.inside)} transaction(s) de {self.period} sans justificatif")
         pending = []
         for transaction in self.inside:
@@ -255,7 +262,7 @@ class Step:
     def pending_summary(self, pending_count):
         decision.summary(self.society, f"{self.joined} jointe(s) · {pending_count} décision(s) en attente",
                          source=self.source, joined=self.joined, partial=self.partial,
-                         left=len(self.left_ids), pending=pending_count)
+                         left=len(self.left_ids), pending=pending_count, already=self.already)
 
     def finish(self):
         self.check_existing()
@@ -266,7 +273,7 @@ class Step:
         text += self.extra_summary()
         if self.has_activity():
             decision.summary(self.society, text, source=self.source, joined=self.joined,
-                             partial=self.partial, left=len(self.left_ids), pending=0)
+                             partial=self.partial, left=len(self.left_ids), pending=0, already=self.already)
         print(f"{self.source} : {text}")
         return self.joined
 

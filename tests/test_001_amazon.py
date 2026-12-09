@@ -360,3 +360,32 @@ def test_f4_login_detected_on_new_orders_url():
     ]:
         b._page.url = url
         assert b._logged_in() is expected, url
+
+
+class DejaJustifiees(unittest.TestCase):
+    """Un mois dont les transactions Amazon sont déjà toutes justifiées n'est pas « sans transaction »."""
+
+    def finish_with(self, transactions):
+        out = io.StringIO()
+        step = amazon.AmazonStep("adn-dev", 2026, 10, lambda *a: True, status.Report("adn-dev"),
+                                 invoices_for_order=lambda order: [], transactions=transactions)
+        with mock.patch("sys.stdout", out):
+            step.prepare()
+            step.finish()
+        line = [l for l in out.getvalue().splitlines() if l.startswith(decision.AMAZON_PREFIX)][-1]
+        return json.loads(line[len(decision.AMAZON_PREFIX):])
+
+    def test_les_deja_justifiees_du_mois_sont_comptees(self):
+        payload = self.finish_with([
+            tx("a", 8.99, "406-5893060-4448314 AMZN Mktp FR 5SC0HUQNCTU0ODQ4", attachments=["x"]),
+            tx("b", 18.17, "406-2555871-1764332 Amazon.fr 3IQFCNC1C4IMRRNW", attachments=["y"]),
+            tx("c", 5.0, "406-1111111-1111111 AMZN Mktp FR AAAA", date="2026-09-13", attachments=["z"]),
+            tx("d", 12.0, "", label="BOUYGUES TELECOM", attachments=["w"]),
+        ])
+        self.assertEqual((payload["joined"], payload["left"], payload["already"]), (0, 0, 2))
+        self.assertIn("2 déjà justifiée(s)", payload["text"])
+
+    def test_aucune_transaction_amazon_reste_a_zero(self):
+        payload = self.finish_with([])
+        self.assertEqual(payload["already"], 0)
+        self.assertNotIn("déjà justifiée", payload["text"])

@@ -58,13 +58,14 @@ class Compteurs(unittest.TestCase):
         decision.summary("adn-dev", "3 jointe(s) · 1 sans justificatif", out, joined=3, partial=1, left=1, pending=2)
         payload = lines(out.getvalue(), decision.AMAZON_PREFIX)[0]
         self.assertEqual(payload, {"society": "adn-dev", "source": "Amazon", "text": "3 jointe(s) · 1 sans justificatif",
-                                   "joined": 3, "partial": 1, "left": 1, "pending": 2})
+                                   "joined": 3, "partial": 1, "left": 1, "pending": 2, "already": 0})
 
     def test_summary_sans_compteurs_les_envoie_a_zero(self):
         out = io.StringIO()
         decision.summary("solio", "texte", out)
         payload = lines(out.getvalue(), decision.AMAZON_PREFIX)[0]
-        self.assertEqual((payload["joined"], payload["partial"], payload["left"], payload["pending"]), (0, 0, 0, 0))
+        self.assertEqual((payload["joined"], payload["partial"], payload["left"], payload["pending"], payload["already"]),
+                         (0, 0, 0, 0, 0))
         self.assertEqual(payload["text"], "texte")
 
     def test_step_finish_et_pending_summary_passent_les_compteurs(self):
