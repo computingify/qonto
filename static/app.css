@@ -134,6 +134,7 @@ h2 { margin: 0; }
 .soc[data-level="error"] .soc-sub { color: var(--red); }
 .counters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
 .counters:empty { display: none; }
+.counters .brk { flex-basis: 100%; height: 0; }
 .counters .src { font-size: 12px; font-weight: 600; color: var(--label-2); margin-right: 2px; }
 .chip { font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 9px; background: var(--fill); color: var(--label-2); }
 .chip.ok { background: var(--green-fill); color: var(--green); }

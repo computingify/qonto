@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "month": "2026-11",
+  "timezone": "Europe/Paris",
+  "generatedAt": "2026-12-01T08:14:00+01:00",
+  "bankReadAt": "2026-12-01T08:10:12+01:00",
+  "credits": [
+    {
+      "transactionId": "01a1bee7-0000-7000-8000-000000000009",
+      "settledAt": "2026-11-09T07:03:19+01:00",
+      "amountCents": 3000,
+      "label": "Paiements facturés",
+      "reference": "Paiements-En-Personne-09-11-2026",
+      "operationType": "card_acquirer_payout",
+      "state": "reconciled",
+      "allocations": [
+        {
+          "client": "Exemple Client",
+          "object": "Prestation sur place, 08/11",
+          "kind": "standalone_sale",
+          "ledgerKey": "standalone-412",
+          "reservationId": null,
+          "amountCents": 3000,
+          "paymentId": "PAIEMENTEXEMPLE1",
+          "invoice": null,
+          "saleDate": "2026-11-08",
+          "breakdown": [
+            { "kind": "services", "label": "Prestations", "amountCents": 3000 }
+          ]
+        }
+      ]
+    },
+    {
+      "transactionId": "01a1d5a0-0000-7000-8000-000000000013",
+      "settledAt": "2026-11-13T06:00:00+01:00",
+      "amountCents": 59658,
+      "label": "Booking.com B.V.",
+      "reference": "NO.EXEMPLEREF000001/ID.10000001",
+      "operationType": "income",
+      "state": "reconciled",
+      "allocations": [
+        {
+          "client": "Exemple Voyageur",
+          "object": "Séjour du 08 au 11/11/2026 — Gîte exemple",
+          "kind": "stay",
+          "ledgerKey": "balance",
+          "reservationId": 321,
+          "amountCents": 59658,
+          "paymentId": null,
+          "invoice": null,
+          "saleDate": "2026-11-08",
+          "breakdown": [
+            { "kind": "lodging", "label": "Hébergement", "amountCents": 66800 },
+            { "kind": "tourist_tax", "label": "Taxe de séjour", "amountCents": 2400 },
+            { "kind": "commission", "label": "Commission Booking", "amountCents": -9542 }
+          ]
+        }
+      ]
+    },
+    {
+      "transactionId": "01a1aa00-0000-7000-8000-000000000003",
+      "settledAt": "2026-11-03T06:00:00+01:00",
+      "amountCents": 173220,
+      "label": "SARL EXEMPLE",
+      "reference": "2026-10-006",
+      "operationType": "income",
+      "state": "outside",
+      "allocations": []
+    },
+    {
+      "transactionId": "01a1bb00-0000-7000-8000-000000000099",
+      "settledAt": "2026-11-20T06:00:00+01:00",
+      "amountCents": 4500,
+      "label": "Paiements en ligne",
+      "reference": "Paiements-En-Ligne-20-11-2026",
+      "operationType": "card_acquirer_online_payout",
+      "state": "unmatched",
+      "allocations": []
+    }
+  ],
+  "paidLater": [
+    {
+      "client": "Camille Martin",
+      "object": "Bain nordique · Jour · 17:00–18:00, 23/12/2026",
+      "kind": "standalone_sale",
+      "invoice": { "number": "F-2026-020", "date": "2026-11-30" },
+      "amountCents": 5000,
+      "settledAt": "2026-12-01T07:00:50+01:00",
+      "transactionId": "01a23031-0000-7000-8000-000000000101",
+      "label": "Paiements en ligne"
+    },
+    {
+      "client": "Exemple Client",
+      "object": "Séjour du 28 au 30/11/2026 — Gîte exemple",
+      "kind": "stay",
+      "invoice": null,
+      "amountCents": 12000,
+      "settledAt": null,
+      "transactionId": null,
+      "label": null
+    }
+  ],
+  "knownTransactionIds": [
+    "01a1bee7-0000-7000-8000-000000000009",
+    "01a1d5a0-0000-7000-8000-000000000013",
+    "01a1aa00-0000-7000-8000-000000000003",
+    "01a1bb00-0000-7000-8000-000000000099"
+  ]
+}
