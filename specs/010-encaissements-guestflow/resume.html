@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 010 — Relevé des encaissements SOLIO</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --doc-bg: #fbfbfd; --doc-fg: #1d1d1f; --doc-fg2: #6e6e73; --doc-sep: rgba(0,0,0,.1);
+  --doc-accent: #0071e3; --doc-panel: #fff; --doc-fill: rgba(118,118,128,.1);
+  /* Jetons de l'app (DESIGN.md) */
+  --bg: #f5f5f7; --cell: #fff; --label: #1d1d1f; --label-2: #6e6e73; --sep: rgba(60,60,67,.14);
+  --green: #1d7f37; --green-icon: #28b350; --green-fill: rgba(52,199,89,.14);
+  --orange: #a95600; --orange-icon: #f29100; --orange-fill: rgba(255,159,10,.16);
+  --red: #c9150c; --red-icon: #ff3b30; --red-fill: rgba(255,59,48,.11);
+  --mono-solio: #137a91;
+  /* Papier du relevé : toujours clair, c'est un PDF */
+  --paper: #fff; --ink: #1d1d1f; --ink2: #6e6e73; --rule: #e3e3e8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --doc-bg: #111113; --doc-fg: #f5f5f7; --doc-fg2: #a1a1a6; --doc-sep: rgba(255,255,255,.12);
+          --doc-accent: #2997ff; --doc-panel: #1c1c1e; --doc-fill: rgba(118,118,128,.2);
+          --bg: #1c1c1e; --cell: #2c2c2e; --label: #f5f5f7; --label-2: #aeaeb2; --sep: rgba(84,84,88,.55);
+          --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
+          --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
+          --red: #ff6961; --red-icon: #ff453a; --red-fill: rgba(255,69,58,.16); }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+       background: var(--doc-bg); color: var(--doc-fg); -webkit-font-smoothing: antialiased; }
+a { color: var(--doc-accent); }
+.doc { max-width: 1040px; margin: 0 auto; padding: 64px 28px 120px; }
+h1 { font-size: 40px; line-height: 1.08; letter-spacing: -.028em; font-weight: 700; max-width: 22ch; text-wrap: balance; }
+.lede { font-size: 19px; line-height: 1.45; color: var(--doc-fg2); margin-top: 14px; max-width: 62ch; }
+.meta { margin-top: 18px; font-size: 13px; color: var(--doc-fg2); }
+.doc h2 { font-size: 26px; letter-spacing: -.02em; line-height: 1.15; margin: 80px 0 10px; font-weight: 700; }
+.sub { color: var(--doc-fg2); max-width: 68ch; }
+.brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 56px; margin-top: 32px; }
+.brief h3 { font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+.brief ul { padding-left: 1.1em; }
+.brief li { margin: 6px 0; max-width: 58ch; }
+.brief li::marker { color: var(--doc-fg2); }
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; margin: 28px 0 14px; font-size: 13px; color: var(--doc-fg2); }
+.seg { display: inline-flex; background: var(--doc-fill); border-radius: 9px; padding: 2px; gap: 2px; }
+.seg button { font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--doc-fg); background: transparent;
+              border: 0; border-radius: 7px; height: 28px; padding: 0 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--doc-panel); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+.hint { margin-top: 12px; font-size: 13px; color: var(--doc-fg2); max-width: 72ch; }
+.two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+
+/* ---------- Le relevé (papier) ---------- */
+.paper { background: var(--paper); color: var(--ink); border-radius: 6px; padding: 34px 34px 28px;
+         box-shadow: 0 30px 70px -30px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.06); font-size: 12.5px; line-height: 1.45; }
+.paper h3 { font-size: 18px; letter-spacing: -.01em; }
+.paper .pmeta { color: var(--ink2); margin-top: 2px; }
+.paper h4 { font-size: 12px; text-transform: none; font-weight: 650; margin: 22px 0 6px; padding-bottom: 5px; border-bottom: 1.5px solid var(--ink); }
+.cr { border-bottom: 1px solid var(--rule); }
+.cr > button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 46px 1fr auto 14px; gap: 10px;
+               padding: 7px 0; cursor: pointer; align-items: baseline; }
+.cr > button:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; border-radius: 3px; }
+.cr .d { color: var(--ink2); font-variant-numeric: tabular-nums; }
+.cr .l { font-weight: 600; overflow-wrap: anywhere; }
+.cr .a { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.cr .chev { color: var(--ink2); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+.cr[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.alloc { padding: 0 0 9px 56px; display: grid; gap: 6px; }
+.al { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+.al .who { overflow-wrap: anywhere; }
+.al .who small, .al .vent { color: var(--ink2); }
+.al .vent { grid-column: 1 / -1; font-size: 11.5px; }
+.al .m { font-variant-numeric: tabular-nums; }
+.st { display: inline-block; font-size: 10.5px; font-weight: 650; border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.st.ok { color: #1d7f37; background: rgba(52,199,89,.14); }
+.st.warn { color: #a95600; background: rgba(255,159,10,.18); }
+.st.out { color: #6e6e73; background: rgba(118,118,128,.14); }
+.tot { display: flex; justify-content: space-between; padding: 8px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tot.bad { color: #c9150c; }
+.later, .check { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.later small, .check small { grid-column: 1 / -1; color: var(--ink2); }
+.empty-paper { padding: 50px 10px; text-align: center; color: var(--ink2); }
+.example { margin-top: 18px; font-size: 11px; color: var(--ink2); }
+
+/* ---------- La ligne SOLIO de l'app ---------- */
+.app { background: var(--bg); border-radius: 14px; padding: 16px; border: 1px solid var(--doc-sep); }
+.app .title { font-size: 13px; font-weight: 600; color: var(--label-2); margin: 0 4px 8px; }
+.row { background: var(--cell); border-radius: 12px; overflow: hidden; }
+.row > button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 28px 1fr 22px; gap: 12px;
+                align-items: center; padding: 12px 14px; cursor: pointer; }
+.row > button:focus-visible { outline: 3px solid color-mix(in srgb, var(--doc-accent) 50%, transparent); outline-offset: -3px; border-radius: 12px; }
+.mono { width: 28px; height: 28px; border-radius: 7px; background: var(--mono-solio); color: #fff; font-weight: 700; font-size: 13px;
+        display: grid; place-items: center; }
+.row .name { font-weight: 600; color: var(--label); }
+.row .cnt { font-size: 13px; color: var(--label-2); margin-top: 1px; }
+.ico { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 800; }
+.ico.ok { background: var(--green-icon); } .ico.warn { background: var(--orange-icon); } .ico.err { background: var(--red-icon); }
+.causes { border-top: 1px solid var(--sep); padding: 10px 14px 12px 54px; display: grid; gap: 8px; font-size: 13px; color: var(--label); }
+.causes p { overflow-wrap: anywhere; }
+.causes p b { font-weight: 600; }
+.causes .w { color: var(--orange); } .causes .e { color: var(--red); }
+.zip { margin-top: 14px; font-size: 12.5px; color: var(--label-2); }
+.zip ul { white-space: pre; list-style: none; padding: 0; margin-top: 4px; font: 12px/1.7 ui-monospace, "SF Mono", Menlo, monospace; color: var(--label); }
+.zip li.new { color: var(--doc-accent); }
+.zip li.gone { color: var(--label-2); text-decoration: line-through; }
+.act { margin-top: 14px; font: 600 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; background: #0071e3; border: 0;
+       border-radius: 8px; height: 32px; padding: 0 14px; cursor: pointer; transition: transform .1s ease-out; }
+.act:active { transform: scale(.97); }
+
+/* ---------- Arbitrages ---------- */
+.arbs { margin-top: 28px; display: grid; gap: 28px; }
+.arb { border: 0; padding: 0; min-width: 0; }
+.arb legend { font-size: 17px; font-weight: 650; letter-spacing: -.01em; padding: 0; }
+.arb .why { font-size: 14px; color: var(--doc-fg2); margin: 4px 0 10px; max-width: 72ch; }
+.opts { background: var(--doc-panel); border: 1px solid var(--doc-sep); border-radius: 12px; overflow: hidden; }
+.opt { display: grid; grid-template-columns: 20px 1fr; gap: 12px; padding: 12px 16px; cursor: pointer; align-items: start; }
+.opt + .opt { border-top: 1px solid var(--doc-sep); }
+.opt:hover { background: var(--doc-fill); }
+.opt input { accent-color: var(--doc-accent); width: 16px; height: 16px; margin-top: 2px; }
+.opt b { font-weight: 600; }
+.opt small { display: block; font-size: 13px; color: var(--doc-fg2); margin-top: 2px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; color: var(--doc-accent);
+       background: color-mix(in srgb, var(--doc-accent) 12%, transparent); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.copyzone { margin-top: 36px; }
+.copyzone label { font-weight: 600; font-size: 15px; }
+.copyzone textarea { display: block; width: 100%; margin-top: 8px; min-height: 72px; font: inherit; font-size: 14px; color: var(--doc-fg);
+                     background: var(--doc-panel); border: 1px solid var(--doc-sep); border-radius: 10px; padding: 10px 12px; resize: vertical; }
+.copyzone pre { margin-top: 18px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap;
+                background: var(--doc-fill); border-radius: 12px; padding: 14px 16px; }
+.copyrow { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.copybtn { font: 600 15px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; background: #0071e3; border: 0;
+           border-radius: 10px; height: 40px; padding: 0 22px; cursor: pointer; transition: transform .1s ease-out; }
+.copybtn:active { transform: scale(.97); }
+.copied { font-size: 14px; color: var(--doc-fg2); }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--doc-accent) 50%, transparent); outline-offset: 2px; }
+@media (max-width: 860px) { .brief, .two { grid-template-columns: 1fr; } h1 { font-size: 32px; } .paper { padding: 24px 18px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="doc">
+  <h1>Le relevé des encaissements SOLIO, tiré de GuestFlow</h1>
+  <p class="lede">Chaque mois, le zip de SOLIO contient un relevé qui dit, pour chaque crédit Qonto, qui a payé et pour quoi. Il signale aussi les ventes du mois encaissées le mois suivant. GuestFlow a déjà ces informations, puisqu'il fait le rapprochement : l'outil Qonto va les chercher.</p>
+  <p class="meta">Spec 010 · proposée le 10/12/2026 · référence : <code>specs/010-encaissements-guestflow/spec.md</code></p>
+
+  <h2>En bref</h2>
+  <div class="brief">
+    <section><h3>Constat</h3><ul>
+      <li>« Paiements en ligne », « Paiements en personne », Booking, GDF, Mollie : sur le relevé Qonto, ces crédits n'ont <b>pas de nom de client</b>, ou ils en regroupent plusieurs.</li>
+      <li>Martin : facture du 30/11, argent le 01/12. La comptable ne voit pas d'encaissement en novembre et demande si le client a payé.</li>
+      <li>GuestFlow relie déjà chaque crédit à une réservation et à une échéance, mais l'information ne sort pas de GuestFlow.</li>
+    </ul></section>
+    <section><h3>Ce qu'on propose</h3><ul>
+      <li><b>GuestFlow</b> : un export « encaissements du mois » en lecture seule, protégé par une clé et une signature (même modèle que le connecteur des portails).</li>
+      <li><b>Outil Qonto</b> : pendant « Générer le mois », il récupère l'export et ajoute <code>Encaissements_SOLIO_2026-11.pdf</code> (et un CSV) au zip.</li>
+      <li>Un crédit non rapproché, ou GuestFlow injoignable : la ligne SOLIO passe à l'orange <b>avant</b> l'envoi, avec la cause.</li>
+    </ul></section>
+    <section><h3>Ce qu'on ne fait pas</h3><ul>
+      <li>Rien n'est écrit dans GuestFlow ni dans Qonto.</li>
+      <li>Ni le bug de classement Martin (session GuestFlow à part), ni l'écart des factures de séjour (spec à part).</li>
+      <li>Aucun changement pour ADN-Dev et ADN-Group, pas d'envoi par mail.</li>
+    </ul></section>
+    <section><h3>Risque</h3><ul>
+      <li>Le Pi éteint au moment de la génération : orange, zip sans relevé, il suffit de régénérer.</li>
+      <li>Le contrat entre deux dépôts : réponse versionnée, vecteurs de signature et réponse d'exemple figés des deux côtés.</li>
+      <li>Ordre de livraison : GuestFlow (release sur le Pi) d'abord, l'outil ensuite. Entre les deux, l'outil reçoit une 404, qu'il affiche en orange sans bloquer.</li>
+    </ul></section>
+  </div>
+
+  <h2>Essaie-le</h2>
+  <p class="sub">À gauche, le PDF que reçoit la comptable. À droite, la ligne SOLIO dans QontoUpdate et le contenu du zip. Les deux suivent la situation choisie et tes réponses aux arbitrages plus bas. Clique sur un crédit pour le déplier.</p>
+  <div class="mockbar">
+    <span>Situation à la génération :</span>
+    <div class="seg" role="group" aria-label="Situation">
+      <button type="button" data-scn="ok" aria-pressed="false">Tout rapproché</button>
+      <button type="button" data-scn="warn" aria-pressed="true">Un crédit à vérifier</button>
+      <button type="button" data-scn="down" aria-pressed="false">GuestFlow injoignable</button>
+    </div>
+  </div>
+  <div class="two">
+    <div class="paper" id="paper" aria-live="polite"></div>
+    <div>
+      <div class="app">
+        <p class="title">Novembre 2026</p>
+        <div class="row" id="row"></div>
+        <div class="zip" id="zip"></div>
+        <button type="button" class="act" id="fix" hidden>Rapprocher dans GuestFlow, puis régénérer</button>
+      </div>
+      <p class="hint">Montants et dates calqués sur les crédits SOLIO de novembre 2026. Noms, références et affectations sont <b>fictifs</b> : aucune donnée de client n'est versionnée.</p>
+    </div>
+  </div>
+
+  <h2>Arbitrages</h2>
+  <p class="sub">La réponse recommandée est cochée. Chaque choix modifie la maquette au-dessus.</p>
+  <form class="arbs" id="arbs"></form>
+
+  <div class="copyzone">
+    <label for="notes">Remarques (facultatif)</label>
+    <textarea id="notes" placeholder="Ce qui ne va pas, ce qu'il faut ajouter…"></textarea>
+    <pre id="summary"></pre>
+    <div class="copyrow"><button type="button" class="copybtn" id="copy">Copier</button><span class="copied" id="copied" aria-live="polite"></span></div>
+  </div>
+</main>
+
+<script>
+const ARBS = [
+  { id: 'R1', q: 'Format du relevé dans le zip', why: "Le PDF se lit tout de suite. Le CSV se reprend dans un tableur ou un logiciel comptable.", opts: [
+    ['pdfcsv', 'PDF + CSV', 'Le PDF pour lire, le CSV (une ligne par affectation, « ; », virgule décimale) pour retravailler.', true],
+    ['pdf', 'PDF seul', 'Plus simple ; la comptable ne peut rien reprendre automatiquement.'],
+    ['xlsx', 'Excel seul', 'Un seul fichier qu’on peut retravailler ; moins agréable à lire qu’un PDF.'] ] },
+  { id: 'R2', q: 'GuestFlow injoignable (Pi éteint, clé refusée, export absent)', why: "Principe 4 du produit : pas de repli silencieux. Reste à décider si le zip part quand même.", opts: [
+    ['orange', 'Orange, zip produit sans le relevé', 'La cause est affichée. On régénère quand GuestFlow répond.', true],
+    ['red', 'Rouge, pas de zip pour SOLIO', 'Impossible d’envoyer un zip incomplet, mais un Pi éteint bloque tout le mois.'] ] },
+  { id: 'R3', q: 'Crédits non rapprochés au moment de la génération', why: "Le relevé reste juste : il dit seulement que ces crédits ne sont pas encore identifiés.", opts: [
+    ['orange', 'Orange, listés dans « À vérifier », zip produit', 'Tu vois la cause et tu choisis de rapprocher puis de régénérer, ou d’envoyer tel quel.', true],
+    ['red', 'Rouge, pas de zip tant qu’il en reste', 'Plus strict ; un seul crédit oublié bloque l’envoi.'] ] },
+  { id: 'R4', q: 'Dans quel mois range-t-on un crédit ?', why: "Martin a payé le 30/11 au soir et Qonto a versé le 01/12 au matin.", opts: [
+    ['settled', 'Date du versement Qonto, en heure de Paris', 'Les crédits du relevé = ceux du relevé bancaire ; les totaux concordent. Martin apparaît en « encaissée plus tard ».', true],
+    ['paid', 'Date du paiement par le client', 'Martin passe en novembre, mais le relevé ne correspond plus au relevé bancaire du mois.'] ] },
+  { id: 'R5', q: 'Lots CB (Paiements en personne / en ligne)', why: "Un lot regroupe tous les paiements par carte d’une journée.", opts: [
+    ['detail', 'Détail de chaque paiement du lot', 'Client, objet et identifiant Qonto du paiement, pour chaque paiement.', true],
+    ['sum', 'Le lot en une ligne', 'Plus court, mais on retombe sur la question « à quoi correspondent ces 30 € ? ».'] ] },
+  { id: 'R6', q: 'Ventilation hébergement / taxe de séjour / prestations / commission', why: "C’est ce qui explique un versement Booking net de commission, et l’écart que la comptable a relevé sur les factures de séjour.", opts: [
+    ['show', 'Affichée sous chaque affectation', 'Une ligne de plus par affectation.', true],
+    ['hide', 'Non affichée', 'Plus court ; la comptable doit aller chercher le détail dans GuestFlow.'] ] },
+];
+const choice = Object.fromEntries(ARBS.map(a => [a.id, a.opts.find(o => o[3])[0]]));
+let scn = 'warn';
+const open = new Set();
+
+const eur = c => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+// Crédits SOLIO de novembre 2026 (montants et libellés réels Qonto ; affectations marquées « ex. » = exemples)
+function credits() {
+  const lot = scn === 'warn'
+    ? { st: 'warn', allocs: [{ who: 'Paiement PAIEMENTEXEMPLE1 du 08/11', sub: 'non rapproché dans GuestFlow', m: 3000 }] }
+    : { st: 'ok', allocs: [{ who: 'Prestation sur place, 08/11', sub: 'paiement PAIEMENTEXEMPLE1 · client : ex.', m: 3000, v: 'Prestation 25,00 € HT + TVA 5,00 €' }] };
+  return [
+    { id: 1, d: '02/11', l: 'Virement de MME HELENE GARNIER', m: 28500, st: 'ok',
+      allocs: [{ who: 'Hélène Garnier', sub: 'solde du séjour (ex. : du 07 au 09/11) · facture ex.', m: 28500, v: 'Hébergement 260,00 € · taxe de séjour 9,00 € · prestations 16,00 €' }] },
+    { id: 2, d: '03/11', l: 'SARL EXEMPLE 2026-10-006', m: 173220, st: 'out',
+      allocs: [{ who: 'Hors activité location', sub: 'marqué « hors activité » dans GuestFlow (ex.)', m: 173220 }] },
+    { id: 3, d: '09/11', l: 'Paiements en personne · Paiements-En-Personne-09-11-2026', m: 3000, lot: true, ...lot },
+    { id: 4, d: '10/11', l: 'Stichting Mollie Payments · T10000000.2611.01', m: 1120, st: 'ok',
+      allocs: [{ who: 'Lien de paiement (ex.)', sub: 'client et séjour : ex.', m: 1120, v: 'Prestations 11,35 € − commission 0,15 €' }] },
+    { id: 5, d: '13/11', l: 'Booking.com B.V. · ID.10000001', m: 59658, st: 'ok',
+      allocs: [{ who: 'Séjour Booking (ex.)', sub: 'du 08 au 11/11 · réservation Booking ex.', m: 59658, v: 'Hébergement 668,00 € · taxe de séjour 24,00 € − commission Booking 95,42 €' }] },
+    { id: 6, d: '15/11', l: 'MME GIRAUD OU M LEBLANC · 2EME ACOMPTE', m: 60300, st: 'ok',
+      allocs: [{ who: 'Sophie Giraud', sub: '2e acompte · séjour ex.', m: 60300, v: 'Hébergement 603,00 € (la taxe de séjour sera sur le solde)' }] },
+    { id: 7, d: '19/11', l: 'Vir LOCATION RESERVATION GITES DE FRANCE ARDECHE', m: 53400, st: 'ok',
+      allocs: [{ who: 'Séjour Gîtes de France (ex.)', sub: 'réservation GDF ex.', m: 53400, v: 'Hébergement 520,00 € · taxe de séjour 14,00 €' }] },
+  ];
+}
+
+function renderPaper() {
+  const p = document.getElementById('paper');
+  const fmt = choice.R1 === 'xlsx' ? 'xlsx' : 'pdf';
+  if (scn === 'down') {
+    p.innerHTML = `<h3>Encaissements_SOLIO_2026-11.${fmt}</h3><div class="empty-paper">${choice.R2 === 'red'
+      ? 'Pas de zip pour SOLIO : GuestFlow n’a pas répondu.'
+      : 'Fichier absent du zip : GuestFlow n’a pas répondu.<br>Le relevé bancaire et les justificatifs y sont.'}</div>`;
+    return;
+  }
+  const cs = credits();
+  const stTag = { ok: '<span class="st ok">rapproché</span>', warn: '<span class="st warn">à vérifier</span>', out: '<span class="st out">hors activité</span>' };
+  let total = cs.reduce((s, c) => s + c.m, 0);
+  let rows = cs.map(c => {
+    const exp = open.has(c.id);
+    const allocs = (c.lot && choice.R5 === 'sum')
+      ? [{ who: `Lot CB : ${c.allocs.length} paiement(s)`, sub: c.st === 'warn' ? 'non rapproché dans GuestFlow' : 'détail masqué (R5)', m: c.m }]
+      : c.allocs;
+    return `<div class="cr" aria-expanded="${exp}"><button type="button" data-cr="${c.id}" aria-expanded="${exp}">
+      <span class="d">${c.d}</span><span class="l">${esc(c.l)}${stTag[c.st]}</span><span class="a">${eur(c.m)}</span><span class="chev" aria-hidden="true">›</span></button>
+      ${exp ? `<div class="alloc">${allocs.map(a => `<div class="al"><span class="who">${esc(a.who)}<br><small>${esc(a.sub)}</small></span><span class="m">${eur(a.m)}</span>${a.v && choice.R6 === 'show' ? `<span class="vent">${esc(a.v)}</span>` : ''}</div>`).join('')}</div>` : ''}</div>`;
+  }).join('');
+  // R4 « date du paiement client » : Martin (payé le 30/11, versé le 01/12) entre en novembre
+  let extra = '', totNote = '', bad = false;
+  if (choice.R4 === 'paid') {
+    extra = `<div class="cr" aria-expanded="false"><button type="button" disabled><span class="d">30/11</span><span class="l">Paiement en ligne · Camille Martin<span class="st warn">pas sur le relevé de novembre</span></span><span class="a">${eur(5000)}</span><span></span></button></div>`;
+    total += 5000; bad = true;
+    totNote = ` · relevé bancaire : ${eur(total - 5000)}`;
+  }
+  const later = choice.R4 === 'settled'
+    ? `<h4>Ventes du mois encaissées plus tard</h4>
+       <div class="later"><span><b>F-2026-020</b> · Camille Martin · bain nordique du 23/12</span><span>${eur(5000)}</span>
+       <small>Facture du 30/11 · payée en ligne, versée par Qonto le 01/12 (« Paiements en ligne », relevé de décembre)</small></div>`
+    : `<h4>Ventes du mois encaissées plus tard</h4><div class="later"><span>Aucune</span><span></span></div>`;
+  const check = scn === 'warn'
+    ? `<h4>À vérifier</h4><div class="check"><span>09/11 · Paiements en personne</span><span>${eur(3000)}</span><small>Non rapproché dans GuestFlow : client et objet inconnus.</small></div>` : '';
+  p.innerHTML = `<h3>Encaissements SOLIO — novembre 2026</h3>
+    <p class="pmeta">Compte principal Qonto · données GuestFlow lues le 01/12/2026 à 08:14</p>
+    <h4>Encaissements du mois</h4>${rows}${extra}
+    <div class="tot${bad ? ' bad' : ''}"><span>Total des crédits${totNote}</span><span>${eur(total)}</span></div>
+    ${later}${check}
+    <p class="example">Page 1/1 · Encaissements_SOLIO_2026-11.${fmt}${choice.R1 === 'pdfcsv' ? ' (+ .csv)' : ''}</p>`;
+}
+
+function renderApp() {
+  const red = (scn === 'down' && choice.R2 === 'red') || (scn === 'warn' && choice.R3 === 'red');
+  const lvl = scn === 'ok' ? 'ok' : red ? 'err' : 'warn';
+  const icon = { ok: '✓', warn: '!', err: '✕' }[lvl];
+  const cnt = scn === 'down' ? 'Encaissements : GuestFlow injoignable'
+    : scn === 'warn' ? 'Encaissements : 6 rapprochés · 1 à vérifier' : 'Encaissements : 7 rapprochés';
+  const cls = red ? 'e' : 'w';
+  const causes = scn === 'down'
+    ? `<p class="${cls}"><b>GuestFlow injoignable</b> : délai de 30 s dépassé sur guestflow.adn-dev.fr. ${choice.R2 === 'red' ? 'Zip non produit.' : 'Zip produit sans le relevé des encaissements.'}</p>`
+    : scn === 'warn'
+    ? `<p class="${cls}"><b>30,00 € du 09/11 · Paiements en personne</b> : non rapproché dans GuestFlow. ${choice.R3 === 'red' ? 'Zip non produit.' : 'Listé dans « À vérifier » du relevé.'}</p>` : '';
+  const row = document.getElementById('row');
+  const wasOpen = row.dataset.open === '1' && lvl !== 'ok';
+  row.innerHTML = `<button type="button" aria-expanded="${wasOpen}" ${lvl === 'ok' ? 'disabled' : ''}><span class="mono">S</span>
+    <span><span class="name">Solio</span><span class="cnt" style="display:block">${cnt}</span></span><span class="ico ${lvl}" aria-label="${{ ok: 'terminé', warn: 'à vérifier', err: 'échec' }[lvl]}">${icon}</span></button>
+    ${wasOpen ? `<div class="causes">${causes}</div>` : ''}`;
+  const btn = row.querySelector('button');
+  btn.onclick = () => { row.dataset.open = row.dataset.open === '1' ? '0' : '1'; renderApp(); };
+
+  const noZip = red;
+  const ext = choice.R1 === 'xlsx' ? ['xlsx'] : choice.R1 === 'pdf' ? ['pdf'] : ['pdf', 'csv'];
+  const files = noZip ? '<li class="gone">2026_11_solio.zip</li>'
+    : ['2026_11_solio.zip/', '  relevé Qonto du mois', '  … justificatifs des transactions',
+       ...ext.map(e => `  Encaissements_SOLIO_2026-11.${e}`)]
+      .map(f => `<li class="${f.includes('Encaissements') ? (scn === 'down' ? 'gone' : 'new') : ''}">${esc(f)}</li>`).join('');
+  document.getElementById('zip').innerHTML = `Contenu du zip${noZip ? ' : non produit' : ''}<ul>${files}</ul>`;
+  document.getElementById('fix').hidden = scn === 'ok';
+}
+
+function renderArbs() {
+  document.getElementById('arbs').innerHTML = ARBS.map(a => `<fieldset class="arb"><legend>${a.id} — ${esc(a.q)}</legend><p class="why">${esc(a.why)}</p>
+    <div class="opts">${a.opts.map(([v, l, s, rec]) => `<label class="opt"><input type="radio" name="${a.id}" value="${v}" ${choice[a.id] === v ? 'checked' : ''}>
+    <span><b>${esc(l)}</b>${rec ? '<span class="tag">Recommandé</span>' : ''}<small>${esc(s)}</small></span></label>`).join('')}</div></fieldset>`).join('');
+}
+
+function renderSummary() {
+  const lines = ARBS.map(a => {
+    const o = a.opts.find(x => x[0] === choice[a.id]);
+    return `${a.id} ${a.q} : ${o[1]}${o[3] ? ' (recommandé)' : ''}`;
+  });
+  const n = document.getElementById('notes').value.trim();
+  document.getElementById('summary').textContent = `Spec 010 — mes choix :\n${lines.join('\n')}${n ? `\nRemarques : ${n}` : ''}`;
+}
+
+function render() { renderPaper(); renderApp(); renderSummary(); }
+
+document.querySelectorAll('[data-scn]').forEach(b => b.onclick = () => {
+  scn = b.dataset.scn;
+  document.querySelectorAll('[data-scn]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  render();
+});
+document.getElementById('paper').addEventListener('click', e => {
+  const b = e.target.closest('[data-cr]'); if (!b) return;
+  const id = +b.dataset.cr; open.has(id) ? open.delete(id) : open.add(id); renderPaper();
+});
+document.getElementById('fix').onclick = () => {
+  scn = 'ok';
+  document.querySelectorAll('[data-scn]').forEach(x => x.setAttribute('aria-pressed', x.dataset.scn === 'ok'));
+  render();
+};
+document.getElementById('arbs').addEventListener('change', e => { choice[e.target.name] = e.target.value; render(); });
+document.getElementById('notes').addEventListener('input', renderSummary);
+document.getElementById('copy').onclick = async () => {
+  const t = document.getElementById('summary').textContent;
+  try { await navigator.clipboard.writeText(t); }
+  catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('summary'));
+          const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); s.removeAllRanges(); }
+  document.getElementById('copied').textContent = 'Copié. Colle-le dans la conversation.';
+};
+open.add(3);
+renderArbs(); render();
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ import subprocess
 import traceback
 import printElement
 import decision
+import guestflow
 from datetime import datetime, date, timedelta
 from dateutil.relativedelta import relativedelta
 
@@ -198,6 +199,16 @@ def attachAfter(argv):
     return 0 if not failed else 1
 
 
+def qontoMonthTransactions(qontoClient, month, society):
+    """Transactions Qonto du compte de la société (IBAN configuré, celui du relevé et de GuestFlow) autour du
+    mois : une semaine de marge de chaque côté, le tri par mois se fait ensuite en heure de Paris."""
+    first = month.replace(day=1)
+    since = (first - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
+    until = (first + relativedelta(months=1) + timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
+    return sources.fetch_transactions(qontoClient.baseUrl, qontoClient.genericHeaders, since,
+                                      until=until, iban=extInfoAccess.getIban(society) or None)
+
+
 def processSociety(society, lastMonth, interactive):
     """Traite une société et renvoie son rapport d'anomalies."""
     report = status.Report(society)
@@ -246,6 +257,11 @@ def processSociety(society, lastMonth, interactive):
             f"le répertoire {dirName} n'a pas été créé, le zip ne peut pas être généré",
         )
         return report
+
+    # Spec 010 : relevé des encaissements tiré de GuestFlow, dans le dossier du mois avant le zip.
+    # Sans entrée `guestflow` pour la société : aucun appel. Tout échec est un avertissement, le zip sort quand même.
+    guestflow.produce(society, lastMonth.year, lastMonth.month, dirName, report,
+                      lambda: qontoMonthTransactions(qontoClient, lastMonth, society))
 
     # Copy zip file localy
     cpPath = extInfoAccess.getZipFileDestination(society)

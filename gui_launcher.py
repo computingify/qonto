@@ -289,7 +289,7 @@ class ScriptManager:
                         society, source = payload.get("society", ""), payload.get("source", "Amazon")
                         # Texte (repli) et compteurs structurés (spec 009, F2) : un objet par source.
                         entry = {"text": payload.get("text", "")}
-                        for key in ("joined", "partial", "left", "pending", "already"):
+                        for key in ("joined", "partial", "left", "pending", "already", "reconciled", "toCheck", "unavailable"):
                             if isinstance(payload.get(key), int):
                                 entry[key] = payload[key]
                         self.sources.setdefault(society, {})[source] = entry["text"]

@@ -102,22 +102,35 @@ def pdf_text(path):
 
 # --- Qonto ------------------------------------------------------------------
 
-def fetch_transactions(base_url, headers, since):
-    """Toutes les transactions depuis `since` (ISO), tous comptes, toutes pages."""
+def fetch_transactions(base_url, headers, since, until=None, iban=None):
+    """Toutes les transactions depuis `since` (ISO), toutes pages. Tous comptes, ou seulement celui de
+    `iban` (spec 010 : le relevé bancaire et GuestFlow ne portent que ce compte). `until` borne la fin."""
     organization = requests.get(base_url + "organization", headers=headers, timeout=30)
     organization.raise_for_status()
+    accounts = organization.json()["organization"]["bank_accounts"]
+    if iban is not None:
+        wanted = normalize_iban(iban)
+        accounts = [a for a in accounts if normalize_iban(a.get("iban")) == wanted]
+        if not accounts:
+            raise LookupError("aucun compte Qonto ne porte l'IBAN configuré")
     transactions = []
-    for account in organization.json()["organization"]["bank_accounts"]:
+    for account in accounts:
         page = 1
         while page:
-            response = requests.get(base_url + "transactions", headers=headers, timeout=60, params={
-                "bank_account_id": account["id"], "emitted_at_from": since,
-                "status[]": ["completed"], "per_page": 100, "current_page": page})
+            params = {"bank_account_id": account["id"], "emitted_at_from": since,
+                      "status[]": ["completed"], "per_page": 100, "current_page": page}
+            if until:
+                params["emitted_at_to"] = until
+            response = requests.get(base_url + "transactions", headers=headers, timeout=60, params=params)
             response.raise_for_status()
             data = response.json()
             transactions += data["transactions"]
             page = data["meta"].get("next_page")
     return transactions
+
+
+def normalize_iban(iban):
+    return "".join(str(iban or "").split()).upper()
 
 
 def attachment_names(base_url, headers, transaction):

@@ -87,6 +87,35 @@ Il n'y a plus aucun repli sur ~/Downloads : un pdf_*.pdf qui s'y trouve
 est ignoré et laissé en place.
 
 ----------------------------------------
+  Encaissements SOLIO (GuestFlow)
+----------------------------------------
+Pendant « Générer le mois » (jamais « Joindre les justificatifs »), SOLIO
+ajoute au zip le relevé de ses encaissements, tiré de GuestFlow qui
+rapproche chaque crédit Qonto d'une réservation ou d'une vente :
+  - Encaissements_SOLIO_AAAA-MM.pdf : crédits du mois (qui, quoi, pièce,
+    ventilation hébergement / taxe de séjour / prestations / commission,
+    détail des paiements d'un lot CB), ventes du mois encaissées plus
+    tard, et « À vérifier » s'il y a lieu ;
+  - Encaissements_SOLIO_AAAA-MM.csv : une ligne par affectation
+    (UTF-8 avec BOM, séparateur « ; », virgule décimale).
+Configuration dans confidential.json (fichier ignoré par git) :
+  "guestflow": {"solio": {"url": "<adresse de GuestFlow>",
+                          "key": "<clé API>", "secret": "<secret de signature>"}}
+Sans cette entrée, aucun appel n'est fait. Appel en lecture seule, délai
+de 30 s, requête signée ; rien n'est écrit dans GuestFlow ni dans Qonto.
+SOLIO passe en ORANGE (le zip est quand même produit) avec la cause exacte
+quand : GuestFlow est injoignable ou trop lent, refuse la clé ou la
+signature (401/403, ou heure de l'ordinateur décalée), n'a pas encore
+l'export (404 : « GuestFlow pas encore à jour »), répond autre chose que
+la version 1 du contrat, ou quand un crédit est non rapproché / rapproché
+en partie / absent de GuestFlow (il ne l'a pas encore lu). Dans ce cas :
+rapprocher dans GuestFlow, puis régénérer le mois (question « remplacer ? »).
+Sous la ligne SOLIO : « Encaissements : N rapprochés · M à vérifier »
+(les crédits « hors activité » comptent comme rapprochés).
+Le PDF est fait avec WeasyPrint ; sans lui, le CSV est produit et
+l'avertissement le dit.
+
+----------------------------------------
   Mois à générer
 ----------------------------------------
 Menu « Mois à générer » dans Contrôles : par défaut le mois précédent.

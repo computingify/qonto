@@ -212,6 +212,24 @@
             return h;
         }
 
+        // Encaissements GuestFlow (spec 010) : mêmes pastilles que les compteurs Amazon, sur leur propre ligne.
+        function encaissementsChips(id) {
+            const c = (state.data.counts[id] || {}).Encaissements;
+            if (!c) return '';
+            const src = '<span class="src">Encaissements</span>';
+            if (c.unavailable) return src + `<span class="chip warn">${esc((c.text || '').replace(/^Encaissements : /, ''))}</span>`;
+            let h = src;
+            if (c.reconciled) h += `<span class="chip ok">${plural(c.reconciled, 'rapproché', 'rapprochés')}</span>`;
+            if (c.toCheck) h += `<span class="chip warn">${c.toCheck} à vérifier</span>`;
+            if (!c.reconciled && !c.toCheck) h += '<span class="chip">Aucun crédit ce mois-ci</span>';
+            return h;
+        }
+
+        function counterChips(id) {
+            const a = amazonChips(id), e = encaissementsChips(id);
+            return a && e ? a + '<span class="brk"></span>' + e : a + e;
+        }
+
         // Texte avec liens cliquables (les problèmes Amazon portent l'URL de la commande).
         function linked(text) {
             return String(text).split(/(https:\/\/\S+)/).map(part => /^https:\/\//.test(part)
@@ -275,7 +293,7 @@
             const hint = act === 'reopen' ? 'clique pour ouvrir la décision'
                 : act === 'after' ? 'clique pour joindre ' + plural(left.items.length, 'justificatif', 'justificatifs') : '';
             setHTML(el.sub, esc(subText(s.id, v)) + (hint ? `<span class="hint-act"> · ${hint}</span>` : ''));
-            setHTML(el.counters, v.level === 'skipped' ? '' : amazonChips(s.id));
+            setHTML(el.counters, v.level === 'skipped' ? '' : counterChips(s.id));
             setHTML(el.st, I[v.level] || I.pending);
             el.st.setAttribute('aria-label', v.level);
             setHTML(el.msgs, v.msgs.map(msgHtml).join(''));
