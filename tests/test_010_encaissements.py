@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import zipfile as zf
+from datetime import date, datetime, timezone
 from unittest import mock
 
 import requests
@@ -671,3 +672,19 @@ class Relecture(unittest.TestCase):
         except Exception:
             pass
         self.assertEqual(os.environ.get("DYLD_FALLBACK_LIBRARY_PATH"), before)
+
+
+class QontoMonthWindowTest(unittest.TestCase):
+    """La fin de fenêtre ne doit jamais être dans le futur : Qonto répond 400 sinon."""
+
+    def test_past_month_keeps_one_week_margin(self):
+        now = datetime(2026, 12, 20, 9, 30, tzinfo=timezone.utc)
+        since, until = gta.qontoMonthWindow(date(2026, 11, 1), now=now)
+        self.assertEqual(since, "2026-10-25T00:00:00.000Z")
+        self.assertEqual(until, "2026-12-08T00:00:00.000Z")
+
+    def test_end_in_future_is_clamped_to_now(self):
+        now = datetime(2026, 12, 3, 14, 5, 7, tzinfo=timezone.utc)
+        since, until = gta.qontoMonthWindow(date(2026, 11, 1), now=now)
+        self.assertEqual(since, "2026-10-25T00:00:00.000Z")
+        self.assertEqual(until, "2026-12-03T14:05:07.000Z")

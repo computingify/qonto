@@ -17,7 +17,7 @@ import traceback
 import printElement
 import decision
 import guestflow
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from dateutil.relativedelta import relativedelta
 
 class Society(str, Enum):
@@ -199,12 +199,22 @@ def attachAfter(argv):
     return 0 if not failed else 1
 
 
+def qontoMonthWindow(month, now=None):
+    """Fenêtre (since, until) du mois avec une semaine de marge de chaque côté. La fin est bornée à
+    l'instant présent : Qonto refuse (400) un `emitted_at_to` dans le futur, ce qui arrive quand on
+    génère le mois entre le 1er et le 7 du mois suivant."""
+    first = month.replace(day=1)
+    since = (first - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
+    end = datetime(first.year, first.month, first.day, tzinfo=timezone.utc) + relativedelta(months=1) + timedelta(days=7)
+    now = now or datetime.now(timezone.utc)
+    until = min(end, now).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return since, until
+
+
 def qontoMonthTransactions(qontoClient, month, society):
     """Transactions Qonto du compte de la société (IBAN configuré, celui du relevé et de GuestFlow) autour du
     mois : une semaine de marge de chaque côté, le tri par mois se fait ensuite en heure de Paris."""
-    first = month.replace(day=1)
-    since = (first - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
-    until = (first + relativedelta(months=1) + timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
+    since, until = qontoMonthWindow(month)
     return sources.fetch_transactions(qontoClient.baseUrl, qontoClient.genericHeaders, since,
                                       until=until, iban=extInfoAccess.getIban(society) or None)
 
