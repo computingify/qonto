@@ -490,3 +490,10 @@ class MoisEnHeureDeParis(unittest.TestCase):
         early = {"settled_at": "2026-11-01T00:30:00.000Z"}
         self.assertEqual(sources.transaction_month(early), (2026, 11))
         self.assertEqual(sources.transaction_month({"settled_at": "2026-11-05"}), (2026, 11))
+
+
+class Placements(unittest.TestCase):
+    def test_debit_finance_a_verifier(self):
+        transaction = tx(1, "debit", 500000, "Bourse Direct", 4, 0, category="finance", operation_type="transfer")
+        proposal = releve.propose_account(transaction, -500000, "adn-group", None, (), ())
+        self.assertEqual(proposal["why"], "Placement ou frais financiers ?")

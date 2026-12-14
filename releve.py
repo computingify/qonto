@@ -67,6 +67,9 @@ CATEGORY_ACCOUNTS = {
     "office_rent": ("61320000", "Loyers"),
     "logistics": ("62410000", "Transports de biens"),
 }
+# Débits dont la catégorie ne dit pas la nature comptable : un virement « finance » vers un courtier (Bourse Direct)
+# est un placement, pas une charge financière. Le compte reste proposé, mais à vérifier.
+AMBIGUOUS_DEBITS = {"finance": "Placement ou frais financiers ?"}
 GENERAL_CATEGORIES = ("other_expense", "other_income")     # trop larges pour proposer un compte
 OPERATION_ACCOUNTS = {
     "qonto_fee": ("62780000", "Frais bancaires Qonto"),
@@ -279,6 +282,8 @@ def propose_account(transaction, side_cents, society, gf_credits, other_ibans, o
         if abs(side_cents) - vat > PIECE_LIMIT_CENTS:
             return {"acct": FIXED_ASSET[0], "lbl": FIXED_ASSET[1] + " · PCG", "src": None,
                     "why": "Plus de 500 € HT : immobilisation ou charge ?"}
+    if not credit and category in AMBIGUOUS_DEBITS:
+        return {"acct": account, "lbl": label + " · PCG", "src": None, "why": AMBIGUOUS_DEBITS[category]}
     return {"acct": account, "lbl": label + " · PCG", "src": None, "why": ""}
 
 
