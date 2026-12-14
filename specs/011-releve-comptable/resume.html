@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 011 — Relevé du mois pour la comptable</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f7; --cell: #fff; --elev: #fff; --fill: rgba(118,118,128,.12); --fill-2: rgba(118,118,128,.07);
+  --label: #1d1d1f; --label-2: #6e6e73; --label-3: #747479; --sep: rgba(60,60,67,.14); --sep-strong: rgba(60,60,67,.3);
+  --accent: #0071e3; --accent-text: #0066cc; --accent-fill: rgba(0,113,227,.1);
+  --green: #1d7f37; --green-icon: #28b350; --green-fill: rgba(52,199,89,.14);
+  --orange: #a95600; --orange-icon: #f29100; --orange-fill: rgba(255,159,10,.16);
+  --red: #c9150c; --red-icon: #ff3b30; --red-fill: rgba(255,59,48,.11);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.32,.72,0,1);
+  --solio: #137a91;
+  --paper: #fff; --paper-ink: #1d1d1f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e; --cell: #2c2c2e; --elev: #323234; --fill: rgba(118,118,128,.24); --fill-2: rgba(118,118,128,.14);
+    --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #a1a1a6; --sep: rgba(84,84,88,.55); --sep-strong: rgba(120,120,128,.6);
+    --accent: #0b74e5; --accent-text: #64b2ff; --accent-fill: rgba(10,132,255,.18);
+    --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
+    --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
+    --red: #ff6961; --red-icon: #ff453a; --red-fill: rgba(255,69,58,.16);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--label); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+::selection { background: var(--accent-fill); }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; border-radius: 8px; }
+a { color: var(--accent-text); }
+svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- Résumé (page de décision) ---------- */
+.doc { max-width: 880px; margin: 0 auto; padding: 36px 28px 8px; }
+.doc h1 { font-size: 28px; line-height: 1.15; letter-spacing: -.022em; margin: 0 0 6px; }
+.doc .lede { color: var(--label-2); margin: 0 0 22px; max-width: 68ch; }
+.doc h2 { font-size: 17px; letter-spacing: -.01em; margin: 26px 0 8px; }
+.group { background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); padding: 14px 18px; }
+.group p, .group li { max-width: 72ch; }
+.group ul { margin: 6px 0; padding-left: 20px; }
+.group li { margin: 3px 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) { .two { grid-template-columns: 1fr; } .doc { padding: 24px 14px 8px; } }
+.muted { color: var(--label-2); }
+
+/* ---------- Cadre de la maquette ---------- */
+.stage { max-width: 1240px; margin: 26px auto 0; padding: 0 20px; }
+.stage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 4px 8px; }
+.stage-head b { font-size: 15px; }
+.stage-head span { color: var(--label-2); font-size: 13px; }
+.file { background: var(--bg); border-radius: 14px; box-shadow: 0 28px 64px -24px rgba(0,0,0,.28), 0 0 0 1px var(--sep); overflow: clip; }
+.file-bar { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: var(--fill-2); border-bottom: 1px solid var(--sep); color: var(--label-2); font-size: 12.5px; }
+.file-bar .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--fill); }
+.file-bar .name { margin-left: 8px; font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Le relevé (ce que reçoit la comptable) ---------- */
+.rel { padding: 26px 28px 28px; }
+.rel-head { display: flex; align-items: center; gap: 14px; }
+.mono-badge { width: 40px; height: 40px; border-radius: 10px; background: var(--solio); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.rel-head h3 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -.022em; }
+.rel-head .sub { color: var(--label-2); font-size: 13px; }
+.sums { margin-top: 18px; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.sums > div { padding: 12px 16px; }
+.sums > div + div { border-left: 1px solid var(--sep); }
+.sums dt { color: var(--label-2); font-size: 12px; font-weight: 500; }
+.sums dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; line-height: 1.1; letter-spacing: -.015em; }
+.sums .check { color: var(--green); font-size: 12px; font-weight: 500; display: flex; gap: 5px; align-items: center; margin-top: 2px; }
+.sums .check svg { width: 13px; height: 13px; color: var(--green-icon); }
+@media (max-width: 760px) { .sums { grid-template-columns: 1fr 1fr; } .sums > div:nth-child(3) { border-left: 0; } .sums > div:nth-child(n+3) { border-top: 1px solid var(--sep); } }
+
+.tools { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; }
+.seg button { border: 0; background: transparent; color: var(--label); font: 500 13px/1 inherit; font-family: inherit; height: 28px; padding: 0 12px; border-radius: 7px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; transition: background .15s var(--ease); }
+.seg button[aria-pressed="true"] { background: var(--cell); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+.seg .n { color: var(--label-2); font-weight: 500; }
+.search { flex: 1; min-width: 180px; max-width: 300px; display: flex; align-items: center; gap: 7px; background: var(--fill); border-radius: 9px; padding: 0 10px; height: 32px; color: var(--label-2); }
+.search input { border: 0; background: transparent; color: var(--label); font: inherit; font-size: 13px; width: 100%; outline: none; }
+.spacer { flex: 1; }
+.btn { border: 0; height: 30px; padding: 0 14px; border-radius: 8px; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: transform .1s var(--ease), filter .15s; }
+.btn:active { transform: scale(.96); }
+.btn-tint { background: var(--accent-fill); color: var(--accent-text); }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-plain { background: var(--fill); color: var(--label); }
+.btn[aria-disabled="true"] { opacity: .38; cursor: not-allowed; }
+
+.work { display: grid; grid-template-columns: 1fr 0; gap: 0; transition: grid-template-columns .38s var(--ease), gap .38s var(--ease); }
+.work.open { grid-template-columns: minmax(0, 1fr) minmax(340px, 42%); gap: 14px; }
+.table { background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); overflow: hidden; min-width: 0; }
+.row { display: grid; grid-template-columns: 54px minmax(0, 1.6fr) minmax(0, 1.25fr) 74px 96px 68px; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--sep); cursor: pointer; transition: background .15s; }
+.row.headr { border-top: 0; cursor: default; color: var(--label-2); font-size: 12px; font-weight: 500; padding-top: 9px; padding-bottom: 8px; background: var(--fill-2); }
+.row:not(.headr):hover { background: var(--fill-2); }
+.row.sel { background: var(--accent-fill); }
+.work.open .row { grid-template-columns: 48px minmax(0, 1.5fr) minmax(0, 1fr) 92px 68px; }
+.noq .row, .noq .work.open .row { grid-template-columns: 54px minmax(0, 1.6fr) minmax(0, 1.25fr) 74px 96px 34px; }
+.noq .work.open .row { grid-template-columns: 48px minmax(0, 1.5fr) minmax(0, 1fr) 92px 34px; }
+.work.open .c-vat { display: none; }
+.c-date { color: var(--label-2); font-size: 13px; line-height: 1.3; }
+.c-date small { display: block; font-family: var(--mono); font-size: 11px; color: var(--label-3); }
+.c-op { min-width: 0; }
+.c-op .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-op .s { color: var(--label-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-imp { min-width: 0; font-size: 13px; }
+.acct { font-family: var(--mono); font-size: 12px; }
+.catn { font-weight: 500; }
+.c-imp .lbl { color: var(--label-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-vat { text-align: right; font-size: 13px; color: var(--label-2); }
+.c-amt { text-align: right; font-weight: 600; white-space: nowrap; }
+.c-amt.cr { color: var(--green); }
+.c-doc { display: flex; justify-content: flex-end; gap: 6px; }
+.askbtn { width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: var(--label-2); display: grid; place-items: center; cursor: pointer; transition: background .15s, color .15s; }
+.askbtn svg.i { width: 17px; height: 17px; }
+.askbtn:hover { background: var(--fill); color: var(--accent-text); }
+.askbtn.has { color: var(--accent-text); background: var(--accent-fill); }
+.chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.chip-warn { background: var(--orange-fill); color: var(--orange); }
+.chip-info { background: var(--accent-fill); color: var(--accent-text); }
+.chip-gf { background: var(--fill); color: var(--label-2); }
+.docbtn { width: 30px; height: 30px; border-radius: 8px; border: 0; background: var(--fill); color: var(--accent-text); display: grid; place-items: center; cursor: pointer; position: relative; transition: transform .1s var(--ease), background .15s; }
+.docbtn:hover { background: var(--accent-fill); }
+.docbtn:active { transform: scale(.92); }
+.docbtn .cnt { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+.nodoc { width: 30px; height: 30px; border-radius: 8px; background: var(--red-fill); color: var(--red); display: grid; place-items: center; }
+.sub-gf { grid-column: 2 / -1; margin-top: 2px; font-size: 12.5px; color: var(--label-2); display: none; }
+.row.expanded .sub-gf { display: block; }
+.sub-gf table { border-collapse: collapse; width: 100%; max-width: 560px; }
+.sub-gf td { padding: 3px 0; border-top: 1px solid var(--sep); }
+.sub-gf td:last-child { text-align: right; }
+.empty { padding: 28px 16px; text-align: center; color: var(--label-2); border-top: 1px solid var(--sep); }
+.qbox { grid-column: 2 / -1; display: none; gap: 8px; align-items: flex-start; }
+.row.asking .qbox { display: flex; }
+.qbox textarea { flex: 1; min-height: 54px; resize: vertical; border: 1px solid var(--sep-strong); border-radius: 8px; background: var(--cell); color: var(--label); font: inherit; font-size: 13px; padding: 7px 9px; }
+.qmark { color: var(--accent-text); }
+.noq .qfeat { display: none !important; }
+
+/* Visionneuse */
+.viewer { position: sticky; top: 14px; align-self: start; height: min(760px, calc(100vh - 28px)); background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 0 0 1px var(--sep); display: flex; flex-direction: column; overflow: hidden; opacity: 0; transform: translateX(16px); transition: opacity .25s var(--ease), transform .38s var(--ease); min-width: 0; }
+.work.open .viewer { opacity: 1; transform: none; }
+.v-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--sep); display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
+.v-head .t { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v-head .m { font-weight: 700; font-size: 15px; text-align: right; }
+.v-head .s { color: var(--label-2); font-size: 12.5px; grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.v-tools { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--sep); font-size: 12.5px; color: var(--label-2); }
+.v-tools .fname { font-family: var(--mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.round { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--fill); color: var(--label); display: grid; place-items: center; cursor: pointer; flex: none; }
+.round[aria-disabled="true"] { opacity: .38; cursor: default; }
+.v-fiche { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 12px; padding: 10px 14px; border-bottom: 1px solid var(--sep); font-size: 12.5px; }
+.v-fiche dt { color: var(--label-2); }
+.v-fiche dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.v-fiche .w { grid-column: 2 / -1; }
+.v-other { margin: auto; text-align: center; color: var(--label-2); max-width: 34ch; }
+.recap { display: grid; grid-template-columns: 1fr 1.4fr; gap: 14px; margin-top: 18px; }
+.recap h4 { margin: 0 0 8px 4px; font-size: 13px; font-weight: 600; color: var(--label-2); }
+.recap table { width: 100%; border-collapse: collapse; background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); overflow: hidden; font-size: 13px; }
+.recap th { text-align: left; font-weight: 500; font-size: 12px; color: var(--label-2); background: var(--fill-2); padding: 8px 12px; }
+.recap td { padding: 7px 12px; border-top: 1px solid var(--sep); }
+.recap .n { text-align: right; white-space: nowrap; }
+.recap tr.tot td { font-weight: 650; }
+@media (max-width: 860px) { .recap { grid-template-columns: 1fr; } .v-fiche { grid-template-columns: auto 1fr; } .v-fiche .w { grid-column: 2; } }
+.v-body { flex: 1; overflow: auto; background: var(--fill-2); padding: 18px; display: flex; justify-content: center; align-items: flex-start; overscroll-behavior: contain; }
+.v-missing { margin: auto; text-align: center; color: var(--label-2); max-width: 32ch; }
+.v-missing .big { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 50%; background: var(--red-fill); color: var(--red); display: grid; place-items: center; }
+.v-missing b { color: var(--label); display: block; margin-bottom: 4px; }
+.v-foot { padding: 8px 12px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--label-2); display: flex; gap: 6px; align-items: center; }
+kbd { font-family: inherit; font-size: 11px; background: var(--fill); border-radius: 5px; padding: 1px 5px; color: var(--label); }
+
+/* Faux justificatifs (dans le vrai fichier : le PDF ou la photo d'origine) */
+.paper { background: var(--paper); color: var(--paper-ink); width: 100%; max-width: 420px; padding: 26px 26px 30px; border-radius: 3px; box-shadow: 0 8px 24px -8px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.06); font-size: 11.5px; line-height: 1.5; }
+.paper h4 { margin: 0; font-size: 15px; }
+.paper .meta { display: flex; justify-content: space-between; margin: 14px 0; color: #555; }
+.paper table { width: 100%; border-collapse: collapse; }
+.paper td { padding: 4px 0; border-bottom: 1px solid #e5e5e5; }
+.paper td:last-child { text-align: right; }
+.paper .tot td { border: 0; font-weight: 700; padding-top: 8px; }
+.ticket { background: #fbfaf6; color: #222; width: 230px; padding: 18px 16px 26px; font-family: var(--mono); font-size: 11px; line-height: 1.55; box-shadow: 0 10px 26px -8px rgba(0,0,0,.3); transform: rotate(-1.2deg); border-radius: 2px; }
+.ticket .c { text-align: center; }
+.ticket .r { display: flex; justify-content: space-between; }
+.ticket hr { border: 0; border-top: 1px dashed #999; margin: 8px 0; }
+
+@media (max-width: 860px) {
+  .work.open { grid-template-columns: 1fr; }
+  .viewer { position: fixed; inset: 10px; height: calc(100dvh - 20px); z-index: 20; box-shadow: 0 28px 64px -14px rgba(0,0,0,.45); }
+  .work:not(.open) .viewer { pointer-events: none; }
+  .row, .work.open .row, .noq .row, .noq .work.open .row { grid-template-columns: 44px minmax(0, 1fr) 90px 68px; }
+  .c-imp, .c-vat { display: none; }
+  .rel { padding: 18px 14px; }
+  .v-foot { display: none; }
+}
+
+/* ---------- Arbitrages ---------- */
+.q { margin-top: 14px; }
+.q h3 { font-size: 15px; margin: 0 0 4px; }
+.q p.why { margin: 0 0 10px; color: var(--label-2); font-size: 13px; max-width: 72ch; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 700px) { .opts { grid-template-columns: 1fr; } }
+.opt { position: relative; display: block; background: var(--cell); border-radius: 12px; padding: 12px 14px 12px 40px; box-shadow: 0 0 0 1px var(--sep); cursor: pointer; transition: box-shadow .15s var(--ease), background .15s; }
+.opt input { position: absolute; left: 14px; top: 14px; accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.opt:has(input:checked) { box-shadow: 0 0 0 2px var(--accent); }
+.opt:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 2px; }
+.opt b { display: block; font-size: 14px; }
+.opt .rec { color: var(--accent-text); font-weight: 600; font-size: 12px; margin-left: 4px; }
+.opt span.d { display: block; color: var(--label-2); font-size: 13px; margin-top: 2px; }
+.copy { margin: 20px 0 48px; display: flex; flex-direction: column; gap: 10px; }
+.copy pre { margin: 0; background: var(--cell); border-radius: 12px; padding: 14px 16px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; box-shadow: 0 0 0 1px var(--sep); }
+.copy .line { display: flex; gap: 10px; align-items: center; }
+.ok { color: var(--green); font-size: 13px; font-weight: 600; opacity: 0; transition: opacity .2s; }
+.ok.on { opacity: 1; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; background: var(--label); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; transition: opacity .2s, transform .3s var(--ease); pointer-events: none; z-index: 40; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-property: opacity, background-color, color, box-shadow !important; transform: none !important; }
+  .ticket { transform: rotate(-1.2deg) !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="doc">
+  <h1>Relevé du mois pour la comptable</h1>
+  <p class="lede">Spec 011, à valider. Dans le zip de chaque société, à côté du relevé Qonto et des justificatifs, deux nouveaux fichiers : le journal de banque <b>imputé</b> en CSV, pour l'import, et ce <b>relevé lisible</b> en HTML, pour vérifier une ligne en un clic.</p>
+
+  <div class="two">
+    <div class="group">
+      <h2 style="margin-top:2px">Constat</h2>
+      <ul>
+        <li>La comptable reçoit un zip de fichiers nommés <span class="acct">2026_11_18_745b6b_…</span> et un relevé PDF. Pour vérifier une ligne, elle doit retrouver le bon fichier à la main.</li>
+        <li>Rien ne lui dit <b>qui</b> a payé un crédit SOLIO, ni <b>sur quel compte</b> imputer une dépense.</li>
+        <li>Les questions arrivent par mail, en vrac, des semaines plus tard (« le 30 € du 09/11 ? »).</li>
+        <li>Mesuré sur SOLIO en novembre : 41 justificatifs pour 15 Mo, dont 152 Mo de photos JPEG sur 7 mois. Ces photos sont déjà bien compressées par Qonto.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <h2 style="margin-top:2px">Ce qu'on propose</h2>
+      <ul>
+        <li><span class="acct">Releve_SOLIO_2026-11.html</span> : une ligne par opération, avec son <b>n° de pièce</b>, le tiers, le <b>compte comptable</b> proposé, la TVA, le montant et un <b>bouton pour voir le justificatif</b> à côté de la liste.</li>
+        <li>Une <b>fiche comptable</b> par opération : pièce et journal, date d'opération et date de valeur, compte, HT, TVA et TTC, moyen de paiement, solde après l'opération (pour le pointage), référence Qonto.</li>
+        <li>En bas du relevé, un <b>récapitulatif</b> : la TVA déductible par taux, pour la déclaration, et les totaux par compte.</li>
+        <li>Les soldes de début et de fin sont <b>contrôlés</b> par rapport au relevé Qonto.</li>
+        <li>Pour un crédit SOLIO, le détail GuestFlow se déplie au clic : client, séjour, facture, commission.</li>
+        <li>Un seul fichier, qui s'ouvre sans réseau dans n'importe quel navigateur, Windows compris.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="two" style="margin-top:14px">
+    <div class="group">
+      <h2 style="margin-top:2px">Ce qu'on ne fait pas</h2>
+      <ul>
+        <li>Pas de saisie dans le fichier : l'imputation se corrige chez elle, dans son logiciel.</li>
+        <li>Rien n'est écrit sur Qonto ni dans GuestFlow.</li>
+        <li>Pas d'envoi automatique du zip.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <h2 style="margin-top:2px">Risque</h2>
+      <ul>
+        <li><b>Taille</b> : le HTML de SOLIO pèse 20 Mo, parce que l'intégration en texte ajoute un tiers. Zippé, il revient à 15,2 Mo, autant que le zip actuel (15,0 Mo). L'optimisation sans perte ne gagne que 3 % : on ne peut pas faire mieux sans toucher aux images.</li>
+        <li><b>Ouverture rapide malgré le poids</b> : chaque justificatif n'est décodé qu'au clic, pas au chargement de la page.</li>
+        <li><b>Compte faux mais lisible</b> : avant le FEC, le compte vient du plan comptable général (PCG) et le dit. Chaque compte incertain porte « à vérifier » avec sa raison.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="group" style="margin-top:14px">
+    <h2 style="margin-top:2px">Justificatifs : tous les formats, sans jamais dégrader</h2>
+    <ul>
+      <li><b>PDF</b> : affiché par le lecteur PDF du navigateur (Edge, Chrome, Firefox, Safari). Le fichier d'origine est gardé à l'octet près.</li>
+      <li><b>JPEG, PNG, GIF, WebP</b> : affichés tels quels. L'optimisation est <b>sans perte</b> : JPEG recodé par <span class="acct">jpegtran -optimize</span> en gardant l'EXIF, donc l'orientation, et PNG recompressé.</li>
+      <li><b>HEIC et TIFF</b>, que les navigateurs hors Safari n'affichent pas : convertis en <b>PNG, sans perte</b>, avec l'original disponible au téléchargement.</li>
+      <li><b>Garde-fou</b> : après chaque optimisation, l'image est décodée et comparée pixel par pixel à l'originale. Au moindre écart, on garde l'original.</li>
+      <li><b>Tout autre format</b> (XML, texte, mail…) : le texte s'affiche s'il est lisible, sinon le panneau le dit. Le bouton « Télécharger » est toujours disponible.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="stage-head">
+    <b>Maquette du fichier, manipulable</b>
+    <span>Clique une ligne ou une icône de document. Navigue avec <kbd>↑</kbd> <kbd>↓</kbd>, ferme avec <kbd>Échap</kbd>. Données fictives.</span>
+  </div>
+  <div class="file" id="file">
+    <div class="file-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="name">2026_11_solio.zip › Releve_SOLIO_2026-11.html</span></div>
+    <div class="rel">
+      <div class="rel-head">
+        <div class="mono-badge" aria-hidden="true">SO</div>
+        <div>
+          <h3>SOLIO · Relevé de novembre 2026</h3>
+          <div class="sub">Compte Qonto FR76 •••• 4021 · du 1<sup>er</sup> au 30 novembre · généré le 2 décembre 2026</div>
+        </div>
+      </div>
+      <dl class="sums" id="sums"></dl>
+
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Filtrer" id="seg"></div>
+        <label class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="q" type="search" placeholder="Rechercher" aria-label="Rechercher un tiers, un compte ou un montant"></label>
+        <span class="spacer"></span>
+        <button class="btn btn-tint qfeat" id="copyQ" aria-disabled="true"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copier mes questions</span></button>
+        <button class="btn btn-plain" id="dlAll"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>Tout télécharger</button>
+      </div>
+
+      <div class="work" id="work">
+        <div class="table" role="table" aria-label="Opérations du mois">
+          <div class="row headr" role="row"><span>Date</span><span>Opération</span><span class="c-imp" id="impHead">Compte proposé</span><span class="c-vat">TVA</span><span style="text-align:right">Montant</span><span></span></div>
+          <div id="rows"></div>
+        </div>
+        <aside class="viewer" id="viewer" aria-label="Justificatif" aria-hidden="true">
+          <div class="v-head"><div class="t" id="vT"></div><div class="m" id="vM"></div><div class="s" id="vS"></div></div>
+          <dl class="v-fiche" id="vFiche"></dl>
+          <div class="v-tools">
+            <button class="round" id="vPrev" aria-label="Justificatif précédent"><svg class="i" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+            <span id="vN"></span>
+            <button class="round" id="vNext" aria-label="Justificatif suivant"><svg class="i" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+            <span class="fname" id="vF"></span>
+            <button class="round" id="vDl" aria-label="Télécharger l'original"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></button>
+            <button class="round" id="vOpen" aria-label="Ouvrir dans un onglet"><svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></button>
+            <button class="round" id="vClose" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+          </div>
+          <div class="v-body" id="vBody"></div>
+          <div class="v-foot"><kbd>↑</kbd><kbd>↓</kbd> opération précédente / suivante · <kbd>←</kbd><kbd>→</kbd> autre justificatif</div>
+        </aside>
+      </div>
+      <div class="recap" id="recap"></div>
+    </div>
+  </div>
+</div>
+
+<div class="doc">
+  <h2>Tranché le 14/12/2026</h2>
+  <div class="group">
+    <ul>
+      <li><b>Justificatifs intégrés au fichier HTML</b>, avec une précision posée le même jour : <b>jamais dégradés</b>. Pas de réduction à 1600 px, seulement une optimisation sans perte.</li>
+      <li><b>Questions de la comptable</b> : oui, une question par ligne et un bouton « Copier mes questions ».</li>
+      <li><b>Le relevé d'abord</b>, l'imputation affinée et le CSV après le FEC. En attendant, le compte proposé vient du plan comptable général et l'indique (« PCG »).</li>
+    </ul>
+  </div>
+
+  <h2>Arbitrage restant</h2>
+  <div class="q">
+    <h3>4. Les justificatifs dans le zip</h3>
+    <p class="why">Ils sont déjà dans le HTML. Les remettre en fichiers dans le zip double son poids (environ 30 Mo au lieu de 15 pour SOLIO). Si la comptable veut les fichiers, par exemple pour les joindre dans son logiciel, « Tout télécharger » les extrait du HTML en un zip, avec leur n° de pièce dans le nom.</p>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="q4" value="Uniquement dans le relevé HTML, avec « Télécharger » et « Tout télécharger »" checked><b>Uniquement dans le HTML<span class="rec">Recommandé</span></b><span class="d">Zip du même poids qu'aujourd'hui. Les fichiers restent récupérables en un clic.</span></label>
+      <label class="opt"><input type="radio" name="q4" value="Dans le HTML et en fichiers dans le zip"><b>Dans le HTML et dans le zip</b><span class="d">Rien ne change pour elle, mais le zip est deux fois plus lourd.</span></label>
+    </div>
+  </div>
+
+  <div class="copy">
+    <pre id="summary"></pre>
+    <div class="line"><button class="btn btn-primary" id="copyChoices"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>Copier</button><span class="ok" id="copied">Copié, colle-le dans le dialogue.</span></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  var ACCTS = {
+    "51200000": "Banque Qonto", "60610000": "Énergie, chauffage", "60614000": "Carburant", "60630000": "Petit équipement",
+    "61100000": "Sous-traitance", "61520000": "Entretien des bâtiments", "62220000": "Commissions plateformes",
+    "62260000": "Honoraires", "62600000": "Télécom, internet", "62780000": "Frais bancaires", "21810000": "Agencements (immobilisation)",
+    "47100000": "Compte d'attente"
+  };
+  var CATS = { "60610000": "Énergie", "60614000": "Carburant", "60630000": "Matériel", "61100000": "Autres services", "61520000": "Matériel",
+    "62220000": "Frais", "62260000": "Autres services", "62600000": "Service en ligne", "62780000": "Frais", "21810000": "Matériel", "47100000": "Autres revenus" };
+  // d : date, t : tiers, s : sous-ligne, a : montant (centimes, + crédit), acct, why (si à vérifier), vat [taux, centimes], docs, gf (détail GuestFlow), miss (raison sans justificatif)
+  var OPS = [
+    { d: "01/11", t: "Camille Martin", s: "Paiement en ligne · lot du 31/10", a: 5000, acct: "CMARTIN", src: "GuestFlow", docs: [{ k: "lot", f: "2026_11_01_a1c3e0_Qonto.pdf" }],
+      gf: [["Facture F-2026-020 du 30/10 · vente d'octobre", "Bain nordique 2 pers.", 5000]] },
+    { d: "02/11", t: "Gîtes de France Ardèche", s: "Virement · 2 séjours, net de commission", a: 61240, acct: "CBERNARD · CROUX", src: "GuestFlow", docs: [{ k: "avis", f: "2026_11_02_7d2f91_GDF.pdf" }],
+      gf: [["Lucas Bernard", "Séjour 14→16/11 · Gîte Les Chênes", 31820], ["Inès Roux", "Séjour 21→23/11 · Gîte La Source", 33374], ["Commission GDF", "62220000 · 2 séjours", -3954]] },
+    { d: "03/11", t: "Feasson Énergies", s: "Carte •4417 · granulés", a: -18400, acct: "60610000", vat: ["5,5 %", 959], docs: [{ k: "ticket", f: "2026_11_03_56c9a9_FEASSON_ENERGIES.jpeg" }] },
+    { d: "04/11", t: "Leroy Merlin", s: "Carte •4417", a: -8990, acct: "60630000", vat: ["20 %", 1498], docs: [{ k: "ticket", f: "2026_11_04_e2d266_ADEO_LEROY_MERLIN.jpeg" }] },
+    { d: "07/11", t: "Bricocash", s: "Carte •4417", a: -4235, acct: "61520000", vat: ["20 %", 706], docs: [{ k: "ticket", f: "2026_11_07_0f7503_BRICOCASH.jpeg" }] },
+    { d: "09/11", t: "Paiements en personne", s: "Lot TPE · 3 paiements", a: 13000, acct: "CPETIT · CGARNIER", src: "GuestFlow", docs: [{ k: "lot", f: "2026_11_09_3fed9b_Qonto.pdf" }],
+      gf: [["Hugo Petit", "Bain nordique 08/11 17:00", 6000], ["Léa Garnier", "Bain nordique 08/11 19:00", 4000], ["Hugo Petit", "Panier petit-déjeuner", 3000]] },
+    { d: "09/11", t: "Qonto", s: "Prélèvement · abonnement", a: -2900, acct: "62780000", vat: ["20 %", 483], docs: [{ k: "facture", f: "2026_11_09_3fed9c_Qonto.pdf" }] },
+    { d: "10/11", t: "Mollie", s: "Virement · paiement en ligne", a: 24510, acct: "CLEFEVRE", src: "GuestFlow", docs: [{ k: "avis", f: "2026_11_10_05d1f9_Stichting_Mollie_Payments.pdf" }],
+      gf: [["Nathan Lefèvre", "Acompte séjour 06→08/12 · Gîte Les Chênes", 24900], ["Commission Mollie", "62780000", -390]] },
+    { d: "10/11", t: "Slome", s: "Carte •4417 · tiers jamais vu", a: -5880, acct: "60630000", why: "Nouveau tiers : compte déduit de la catégorie Qonto", vat: ["20 %", 980], docs: [{ k: "facture", f: "2026_11_10_812f4c_Slome.pdf" }] },
+    { d: "13/11", t: "Booking.com", s: "Prélèvement · commissions octobre", a: -7452, acct: "62220000", vat: ["autoliq.", 0], docs: [{ k: "facture", f: "2026_11_13_c9eca2_Booking.com_B.V..pdf" }] },
+    { d: "15/11", t: "Action", s: "Carte •4417", a: -2347, acct: "60630000", vat: ["20 %", 391], docs: [{ k: "ticket", f: "2026_11_15_614efb_Action_4390.jpeg" }] },
+    { d: "16/11", t: "ADN Dev", s: "Virement · facture F-ADN-2026-031", a: -25000, acct: "62260000", vat: ["20 %", 4167], docs: [{ k: "facture", f: "2026_11_16_89fb24_ADN_DEV.pdf" }] },
+    { d: "18/11", t: "Ardèche Outillage", s: "Carte •4417", a: -31200, acct: "60630000", vat: ["20 %", 5200], docs: [{ k: "ticket", f: "2026_11_18_745b6b_ARDECHE_OUTILLAG.jpeg" }] },
+    { d: "20/11", t: "Adapei", s: "Virement · 2 factures ESAT", a: -48000, acct: "61100000", vat: ["5,5 %", 2502], docs: [{ k: "facture", f: "2026_11_20_67e81b_Adapei.pdf" }, { k: "facture", f: "2026_11_20_47587b_Adapei.pdf" }] },
+    { d: "24/11", t: "M. et Mme Durand", s: "Virement reçu", a: 15000, acct: "47100000", why: "Non rapproché dans GuestFlow", docs: [], miss: "Virement d'un particulier : à rapprocher d'une réservation dans GuestFlow." },
+    { d: "26/11", t: "Eco Bois Matériaux", s: "Virement", a: -124000, acct: "21810000", why: "Plus de 500 € HT : immobilisation ou charge ?", vat: ["20 %", 20667], docs: [{ k: "facture", f: "2026_11_26_7c70e7_ECO_BOIS_MATERIAUX.pdf" }] },
+    { d: "27/11", t: "TotalEnergies", s: "Carte •4417", a: -6210, acct: "60614000", vat: ["20 %", 1035], docs: [], miss: "Ticket perdu, signalé par Adrien à la génération du mois." },
+    { d: "27/11", t: "La Redoute", s: "Carte •4417 · linge de lit", a: -13999, acct: "60630000", vat: ["20 %", 2333], docs: [{ k: "facture", f: "2026_11_27_b802d5_LA_REDOUTE.pdf" }] },
+    { d: "28/11", t: "Google Workspace", s: "Carte •4417", a: -680, acct: "62600000", vat: ["20 %", 113], docs: [{ k: "facture", f: "2026_11_28_9e01aa_Google.pdf" }] },
+    { d: "30/11", t: "Decathlon", s: "Carte •4417", a: -4999, acct: "60630000", vat: ["20 %", 833], docs: [{ k: "facture", f: "2026_11_30_92ef79_Decathlon_France_SAS.pdf" }] }
+  ];
+  OPS.forEach(function (o, i) { o.id = i; o.q = ""; });
+  var OPEN = 1824530;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var eur = function (c, sign) {
+    var s = (Math.abs(c) / 100).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return (sign ? (c < 0 ? "−" : "+") : (c < 0 ? "−" : "")) + s + " €";
+  };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var ICON = {
+    doc: '<svg class="i" viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+    none: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/></svg>',
+    warn: '<svg class="i" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/></svg>',
+    chev: '<svg class="i" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m9 6 6 6-6 6"/></svg>',
+    ask: '<svg class="i" viewBox="0 0 24 24"><path d="M5 18.5V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8z"/><path d="M10 9.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9M12 13.6h.01"/></svg>',
+    check: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-4.9"/></svg>'
+  };
+
+  var state = { filter: "all", q: "", sel: null, page: 0, ask: true };
+  var bal = OPEN;
+  OPS.forEach(function (o, i) {
+    o.piece = "BQ-2611-" + String(i + 1).padStart(3, "0");
+    bal += o.a; o.after = bal;
+    o.ref = "solio-" + (0x3fa21c + i * 7919).toString(16);
+    var card = o.s.indexOf("Carte") === 0, dd = +o.d.slice(0, 2);
+    o.dv = card ? String(Math.min(30, dd + 1)).padStart(2, "0") + "/11" : o.d;
+    o.pay = card ? "Carte •4417 · Adrien Jouve" : o.s.split(" · ")[0];
+  });
+
+  function isWarn(o) { return !!o.why; }
+  function isMissing(o) { return o.docs.length === 0; }
+  function acctLabel(o) {
+    if (o.src) return { a: o.acct, l: "Client · " + o.src };
+    return { a: o.acct, l: (ACCTS[o.acct] || "") + " · PCG" };
+  }
+  function ht(o) { return Math.abs(o.a) - (o.vat ? o.vat[1] : 0); }
+  function renderRecap() {
+    var rates = {}, accts = {};
+    OPS.forEach(function (o) {
+      if (o.a < 0 && o.vat && o.vat[1]) { var r = rates[o.vat[0]] || (rates[o.vat[0]] = [0, 0]); r[0] += ht(o); r[1] += o.vat[1]; }
+      var k = o.src ? "Clients (GuestFlow)" : o.acct, x = accts[k] || (accts[k] = [0, 0]);
+      if (o.a < 0) x[0] += o.vat ? ht(o) : -o.a; else x[1] += o.a;
+      if (o.a < 0 && o.vat && o.vat[1]) { var tk = o.acct.charAt(0) === "2" ? "44562000" : "44566000", t = accts[tk] || (accts[tk] = [0, 0]); t[0] += o.vat[1]; }
+    });
+    var tb = 0, tv = 0;
+    var t1 = Object.keys(rates).map(function (k) { tb += rates[k][0]; tv += rates[k][1]; return '<tr><td>' + k + '</td><td class="n">' + eur(rates[k][0]) + '</td><td class="n">' + eur(rates[k][1]) + '</td></tr>'; }).join("");
+    var LBL = Object.assign({ "44566000": "TVA déductible sur biens et services", "44562000": "TVA déductible sur immobilisations", "Clients (GuestFlow)": "Comptes clients C…" }, ACCTS);
+    var t2 = Object.keys(accts).sort().map(function (k) { var x = accts[k];
+      return '<tr><td><span class="' + (/^\d/.test(k) ? 'acct' : '') + '">' + k + '</span></td><td>' + esc(LBL[k] || "") + '</td><td class="n">' + (x[0] ? eur(x[0]) : "") + '</td><td class="n">' + (x[1] ? eur(x[1]) : "") + '</td></tr>'; }).join("");
+    $("recap").innerHTML = '<div><h4>TVA déductible du mois</h4><table><tr><th>Taux</th><th class="n">Base HT</th><th class="n">TVA</th></tr>' + t1 +
+      '<tr class="tot"><td>Total</td><td class="n">' + eur(tb) + '</td><td class="n">' + eur(tv) + '</td></tr></table></div>' +
+      '<div><h4>Totaux par compte · contrepartie du 51200000</h4><table><tr><th>Compte</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th></tr>' + t2 + '</table></div>';
+  }
+
+  function renderSums() {
+    var cr = 0, db = 0; OPS.forEach(function (o) { if (o.a > 0) cr += o.a; else db += o.a; });
+    var close = OPEN + cr + db;
+    $("sums").innerHTML =
+      '<div><dt>Solde au 1<sup>er</sup> novembre</dt><dd>' + eur(OPEN) + '</dd></div>' +
+      '<div><dt>Crédits</dt><dd style="color:var(--green)">' + eur(cr, true) + '</dd></div>' +
+      '<div><dt>Débits</dt><dd>' + eur(db) + '</dd></div>' +
+      '<div><dt>Solde au 30 novembre</dt><dd>' + eur(close) + '</dd><div class="check">' + ICON.check + 'Identique au relevé Qonto</div></div>';
+  }
+
+  function counts() {
+    return { all: OPS.length, warn: OPS.filter(isWarn).length, miss: OPS.filter(isMissing).length, gf: OPS.filter(function (o) { return o.src; }).length };
+  }
+  function renderSeg() {
+    var c = counts();
+    var items = [["all", "Tout", c.all], ["warn", "À vérifier", c.warn], ["miss", "Sans justificatif", c.miss], ["gf", "Encaissements GuestFlow", c.gf]];
+    $("seg").innerHTML = items.map(function (it) {
+      return '<button data-f="' + it[0] + '" aria-pressed="' + (state.filter === it[0]) + '">' + it[1] + ' <span class="n">' + it[2] + '</span></button>';
+    }).join("");
+  }
+
+  function visible() {
+    var q = state.q.trim().toLowerCase().replace(/\s/g, "");
+    return OPS.filter(function (o) {
+      if (state.filter === "warn" && !isWarn(o)) return false;
+      if (state.filter === "miss" && !isMissing(o)) return false;
+      if (state.filter === "gf" && !o.src) return false;
+      if (!q) return true;
+      var hay = (o.t + o.s + o.acct + (ACCTS[o.acct] || "") + eur(o.a) + o.d).toLowerCase().replace(/\s| | /g, "");
+      return hay.indexOf(q) !== -1;
+    });
+  }
+
+  function rowHTML(o) {
+    var al = acctLabel(o);
+    var imp = '<div><span class="' + (al.cat ? 'catn' : 'acct') + '">' + esc(al.a) + '</span>' + (o.why ? ' <span class="chip chip-warn" title="' + esc(o.why) + '">' + ICON.warn + 'à vérifier</span>' : '') + '</div>' +
+      '<div class="lbl">' + esc(o.why || al.l) + '</div>';
+    var askb = '<button class="askbtn qfeat' + (o.q.trim() ? ' has' : '') + '" data-ask="' + o.id + '" aria-label="Poser une question sur cette opération" title="Poser une question">' + ICON.ask + '</button>';
+    var doc = o.docs.length
+      ? '<button class="docbtn" data-doc="' + o.id + '" aria-label="Voir le justificatif de ' + esc(o.t) + '">' + ICON.doc + (o.docs.length > 1 ? '<span class="cnt">' + o.docs.length + '</span>' : '') + '</button>'
+      : '<span class="nodoc" title="Sans justificatif" aria-label="Sans justificatif">' + ICON.none + '</span>';
+    var gf = o.gf ? '<div class="sub-gf"><table>' + o.gf.map(function (g) { return '<tr><td><b>' + esc(g[0]) + '</b> · ' + esc(g[1]) + '</td><td>' + eur(g[2]) + '</td></tr>'; }).join("") + '</table></div>' : "";
+    var sub = esc(o.s) + (o.gf ? ' · <span class="qmark">détail ' + ICON.chev + '</span>' : '') + (o.q ? ' · <span class="qmark qfeat">question notée</span>' : '');
+    return '<div class="row' + (state.sel === o.id ? ' sel' : '') + (o.expanded ? ' expanded' : '') + (o.asking ? ' asking' : '') + '" role="row" data-id="' + o.id + '" tabindex="0">' +
+      '<span class="c-date">' + o.d + '<small>' + o.piece.slice(8) + '</small></span>' +
+      '<div class="c-op"><div class="t">' + esc(o.t) + '</div><div class="s">' + sub + '</div></div>' +
+      '<div class="c-imp">' + imp + '</div>' +
+      '<span class="c-vat">' + (o.vat ? (o.vat[1] ? eur(o.vat[1]) + '<br><span style="font-size:11.5px">' + o.vat[0] + '</span>' : o.vat[0]) : '—') + '</span>' +
+      '<span class="c-amt' + (o.a > 0 ? ' cr' : '') + '">' + eur(o.a, o.a > 0) + '</span>' +
+      '<div class="c-doc">' + askb + doc + '</div>' + gf +
+      '<div class="qbox qfeat"><textarea data-q="' + o.id + '" placeholder="Ta question sur cette opération…">' + esc(o.q) + '</textarea></div>' +
+      '</div>';
+  }
+
+  function renderRows() {
+    var list = visible();
+    $("rows").innerHTML = list.length ? list.map(rowHTML).join("") : '<div class="empty">Aucune opération ne correspond.</div>';
+    var nq = OPS.filter(function (o) { return o.q.trim(); }).length;
+    $("copyQ").setAttribute("aria-disabled", nq ? "false" : "true");
+    $("copyQ").querySelector("span").textContent = nq ? "Copier mes questions (" + nq + ")" : "Copier mes questions";
+  }
+
+  function paper(o, d) {
+    if (d.k === "ticket") {
+      var ht = Math.abs(o.a) - (o.vat ? o.vat[1] : 0);
+      return '<div class="ticket"><div class="c"><b>' + esc(o.t.toUpperCase()) + '</b><br>07340 Ardèche<br>' + o.d + '/2026 10:42</div><hr>' +
+        '<div class="r"><span>ARTICLES DIVERS</span><span>' + eur(Math.abs(o.a)).replace(" €", "") + '</span></div><hr>' +
+        '<div class="r"><b>TOTAL TTC</b><b>' + eur(Math.abs(o.a)) + '</b></div>' +
+        '<div class="r"><span>dont TVA ' + (o.vat ? o.vat[0] : "") + '</span><span>' + (o.vat ? eur(o.vat[1]) : "") + '</span></div>' +
+        '<div class="r"><span>HT</span><span>' + eur(ht) + '</span></div><hr><div class="c">CB •••• 4417<br>MERCI DE VOTRE VISITE</div></div>';
+    }
+    if (d.k === "lot" || d.k === "avis") {
+      return '<div class="paper"><h4>' + (d.k === "lot" ? "Qonto · relevé du lot de paiements" : "Avis de virement · " + esc(o.t)) + '</h4>' +
+        '<div class="meta"><span>Bénéficiaire : SOLIO</span><span>' + o.d + '/2026</span></div><table>' +
+        (o.gf || []).map(function (g) { return '<tr><td>' + esc(g[0]) + '<br><span style="color:#777">' + esc(g[1]) + '</span></td><td>' + eur(g[2]) + '</td></tr>'; }).join("") +
+        '<tr class="tot"><td>Versé</td><td>' + eur(o.a) + '</td></tr></table></div>';
+    }
+    var vat = o.vat ? o.vat[1] : 0, tot = Math.abs(o.a);
+    return '<div class="paper"><h4>' + esc(o.t) + '</h4><div style="color:#777">Facture</div>' +
+      '<div class="meta"><span>Client : SOLIO<br>Domaine Solio, 07 Ardèche</span><span>N° ' + d.f.slice(14, 20).toUpperCase() + '<br>' + o.d + '/2026</span></div>' +
+      '<table><tr><td>' + esc(o.s.split(" · ").pop()) + '</td><td>' + eur(tot - vat) + '</td></tr>' +
+      '<tr><td>TVA ' + (o.vat ? o.vat[0] : "") + '</td><td>' + eur(vat) + '</td></tr>' +
+      '<tr class="tot"><td>Total TTC</td><td>' + eur(tot) + '</td></tr></table>' +
+      '<p style="color:#777;margin-top:18px">Réglé le ' + o.d + '/2026</p></div>';
+  }
+
+  function renderViewer() {
+    var w = $("work"), v = $("viewer");
+    if (state.sel === null) { w.classList.remove("open"); v.setAttribute("aria-hidden", "true"); return; }
+    var o = OPS[state.sel]; w.classList.add("open"); v.setAttribute("aria-hidden", "false");
+    $("vT").textContent = o.t; $("vM").textContent = eur(o.a, o.a > 0); $("vM").style.color = o.a > 0 ? "var(--green)" : "";
+    var al = acctLabel(o);
+    $("vS").innerHTML = esc(o.s) + (o.why ? ' <span class="chip chip-warn">' + ICON.warn + esc(o.why) + '</span>' : '');
+    var dd = function (k, v, w) { return '<dt>' + k + '</dt><dd' + (w ? ' class="w"' : '') + '>' + v + '</dd>'; };
+    $("vFiche").innerHTML =
+      dd("Pièce", '<span class="acct">' + o.piece + '</span>') + dd("Journal", "BQ · banque") +
+      dd("Opération", o.d + "/2026") + dd("Valeur", o.dv + "/2026") +
+      dd("Compte", '<span class="acct">' + esc(al.a) + '</span> ' + esc(al.l), true) +
+      (o.vat ? dd("HT", eur(ht(o))) + dd("TVA " + o.vat[0], eur(o.vat[1])) : dd("TVA", "sans", true)) +
+      dd("Paiement", esc(o.pay), true) +
+      dd("Solde après", eur(o.after)) + dd("Réf. Qonto", '<span class="acct">' + o.ref + '</span>');
+    var n = o.docs.length;
+    if (!n) {
+      $("vN").textContent = ""; $("vF").textContent = "";
+      $("vBody").innerHTML = '<div class="v-missing"><div class="big">' + ICON.none + '</div><b>Sans justificatif</b>' + esc(o.miss || "") + '</div>';
+    } else {
+      state.page = Math.min(state.page, n - 1);
+      var d = o.docs[state.page];
+      $("vN").textContent = (state.page + 1) + " sur " + n; $("vF").textContent = d.f;
+      $("vBody").innerHTML = paper(o, d);
+    }
+    $("vPrev").setAttribute("aria-disabled", String(!n || state.page === 0));
+    $("vNext").setAttribute("aria-disabled", String(!n || state.page >= n - 1));
+    $("vOpen").setAttribute("aria-disabled", String(!n));
+    $("vDl").setAttribute("aria-disabled", String(!n));
+  }
+
+  function select(id) {
+    state.sel = id; state.page = 0;
+    renderRows(); renderViewer();
+    var r = document.querySelector('.row[data-id="' + id + '"]');
+    if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: "nearest" }); }
+  }
+  function move(step) {
+    var list = visible(); if (!list.length) return;
+    var i = list.findIndex(function (o) { return o.id === state.sel; });
+    i = i === -1 ? 0 : Math.max(0, Math.min(list.length - 1, i + step));
+    select(list[i].id);
+  }
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove("on"); }, 1800); }
+  function copy(text, done) {
+    var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {}); else done();
+  }
+
+  // Événements
+  $("seg").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.filter = b.dataset.f; renderSeg(); renderRows(); });
+  $("q").addEventListener("input", function (e) { state.q = e.target.value; renderRows(); });
+  $("rows").addEventListener("click", function (e) {
+    if (e.target.closest("textarea")) return;
+    var r = e.target.closest(".row"); if (!r) return;
+    var o = OPS[+r.dataset.id];
+    if (e.target.closest(".askbtn")) { o.asking = !o.asking; select(o.id); var t = document.querySelector('textarea[data-q="' + o.id + '"]'); if (t && o.asking) t.focus(); return; }
+    if (o.gf && !e.target.closest(".docbtn")) { o.expanded = !o.expanded; }
+    select(o.id);
+    if (o.asking) { var t = document.querySelector('textarea[data-q="' + o.id + '"]'); if (t) t.focus(); }
+  });
+  $("rows").addEventListener("input", function (e) { var t = e.target.closest("textarea"); if (!t) return; OPS[+t.dataset.q].q = t.value;
+    var nq = OPS.filter(function (o) { return o.q.trim(); }).length;
+    $("copyQ").setAttribute("aria-disabled", nq ? "false" : "true"); $("copyQ").querySelector("span").textContent = nq ? "Copier mes questions (" + nq + ")" : "Copier mes questions"; });
+  $("rows").addEventListener("keydown", function (e) {
+    if (e.target.closest("textarea")) { if (e.key === "Escape") { e.target.closest(".row").focus(); } return; }
+    if (e.key === "Enter" || e.key === " ") { var r = e.target.closest(".row"); if (r) { e.preventDefault(); select(+r.dataset.id); } }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.target.closest && e.target.closest("textarea, input")) return;
+    if (!e.target.closest || !e.target.closest("#file")) { if (state.sel === null) return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+    else if (e.key === "ArrowRight" && state.sel !== null) { var n = OPS[state.sel].docs.length; if (state.page < n - 1) { state.page++; renderViewer(); } }
+    else if (e.key === "ArrowLeft" && state.sel !== null) { if (state.page > 0) { state.page--; renderViewer(); } }
+    else if (e.key === "Escape" && state.sel !== null) { var id = state.sel; state.sel = null; renderRows(); renderViewer(); var r = document.querySelector('.row[data-id="' + id + '"]'); if (r) r.focus(); }
+  });
+  $("vPrev").onclick = function () { if (state.page > 0) { state.page--; renderViewer(); } };
+  $("vNext").onclick = function () { var n = OPS[state.sel].docs.length; if (state.page < n - 1) { state.page++; renderViewer(); } };
+  $("vClose").onclick = function () { var id = state.sel; state.sel = null; renderRows(); renderViewer(); var r = document.querySelector('.row[data-id="' + id + '"]'); if (r) r.focus(); };
+  $("vOpen").onclick = function () { if (this.getAttribute("aria-disabled") === "true") return; toast("Dans le vrai fichier : le justificatif s'ouvre dans un nouvel onglet."); };
+  $("vDl").onclick = function () { if (this.getAttribute("aria-disabled") === "true") return; var o = OPS[state.sel], d = o.docs[state.page];
+    toast("Dans le vrai fichier : " + o.piece + "_" + d.f.split("_").slice(4).join("_") + " est enregistré, à l'octet près."); };
+  $("dlAll").onclick = function () { var n = 0; OPS.forEach(function (o) { n += o.docs.length; });
+    toast("Dans le vrai fichier : SOLIO_2026-11_justificatifs.zip, " + n + " fichiers nommés par n° de pièce."); };
+  $("copyQ").onclick = function () {
+    var qs = OPS.filter(function (o) { return o.q.trim(); }); if (!qs.length) { toast("Écris d'abord une question avec l'icône bulle d'une ligne."); return; }
+    var txt = "SOLIO — relevé de novembre 2026\n\n" + qs.map(function (o) { return "• " + o.d + " · " + o.t + " · " + eur(o.a, o.a > 0) + "\n  " + o.q.trim(); }).join("\n\n");
+    copy(txt, function () { toast(qs.length + (qs.length > 1 ? " questions copiées" : " question copiée") + ", prêtes à coller dans un mail"); });
+  };
+
+  // Arbitrages
+  function applyChoices() {
+    var v = function (n) { return document.querySelector('input[name="' + n + '"]:checked').value; };
+    renderRows(); renderViewer();
+    $("summary").textContent = "Spec 011 — relevé du mois pour la comptable : mon choix\n" +
+      "4. Justificatifs dans le zip : " + v("q4");
+  }
+  document.querySelectorAll('.opt input').forEach(function (i) { i.addEventListener("change", applyChoices); });
+  $("copyChoices").onclick = function () { copy($("summary").textContent, function () { var c = $("copied"); c.classList.add("on"); setTimeout(function () { c.classList.remove("on"); }, 2200); }); };
+
+  renderSums(); renderSeg(); renderRecap(); applyChoices();
+})();
+</script>
+</body>
+</html>
