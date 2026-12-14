@@ -3,6 +3,7 @@ La réponse d'exemple est la copie exacte de specs/010-encaissements-guestflow/c
 
 import copy
 import csv
+import hashlib
 import io
 import json
 import os
@@ -454,11 +455,16 @@ class Script(unittest.TestCase):
         client = mock.MagicMock()
         client.report = status.Report("solio")
         client.downloadStatement.return_value = (["releve.pdf"], "")
+        client.attachments = {}
+        client.leftIds = {}
 
         def run():
-            os.makedirs("2026_11_solio", exist_ok=True)
-            with open("2026_11_solio/justificatif.pdf", "wb") as handle:
-                handle.write(b"%PDF")
+            os.makedirs("2026_11_solio_justificatifs", exist_ok=True)
+            with open("2026_11_solio_justificatifs/justificatif.pdf", "wb") as handle:
+                handle.write(b"%PDF-1.4 test")
+            client.attachments = {known_qonto()[0]["id"]: [{
+                "path": "2026_11_solio_justificatifs/justificatif.pdf", "name": "justificatif.pdf",
+                "sha256": hashlib.sha256(b"%PDF-1.4 test").hexdigest()}]}
             return status.Report("solio")
         client.run.side_effect = run
         return client
@@ -469,7 +475,8 @@ class Script(unittest.TestCase):
         transactions = known_qonto() if qonto is None else qonto
         patches = [mock.patch.object(gta, "buildQonto", return_value=self.client()),
                    mock.patch.object(gta, "openFileExplorer"), mock.patch.object(gta.extInfoAccess, "getZipFileDestination", return_value=self.dest),
-                   mock.patch.object(gta, "qontoMonthTransactions", lambda client, month: transactions),
+                   mock.patch.object(gta.extInfoAccess, "getIban", return_value=""),
+                   mock.patch.object(gta, "qontoMonthTransactions", lambda client, month, society: transactions),
                    mock.patch.object(guestflow, "load_config", return_value=config),
                    mock.patch.object(guestflow, "render_pdf", lambda html_text, path: open(path, "wb").write(b"%PDF-1.4 fake")),
                    mock.patch("guestflow.requests.get", getter(response if response is not None else (None if error else Response(200, contrat())), error, calls)),
@@ -490,7 +497,8 @@ class Script(unittest.TestCase):
         names = self.zip_names()
         self.assertIn("Encaissements_SOLIO_2026-11.pdf", names)
         self.assertIn("Encaissements_SOLIO_2026-11.csv", names)
-        self.assertIn("justificatif.pdf", names)
+        self.assertIn("Releve_SOLIO_2026-11.html", names)
+        self.assertNotIn("justificatif.pdf", names)       # spec 011 : uniquement dans le relevé HTML
         self.assertEqual(report.level, status.Level.WARN)   # le crédit non rapproché
 
     def test_zip_produit_dans_tous_les_cas_d_echec(self):
@@ -503,7 +511,7 @@ class Script(unittest.TestCase):
                 report, _, out = self.process(**kwargs)
                 self.assertEqual(report.level, status.Level.WARN)
                 self.assertTrue(report.warnings[0].endswith("relevé des encaissements absent du zip"))
-                self.assertEqual(self.zip_names(), ["justificatif.pdf"])
+                self.assertEqual(self.zip_names(), ["Releve_SOLIO_2026-11.html"])
                 self.assertEqual(report.errors, [])
 
     def test_credit_non_rapproche_zip_produit(self):
