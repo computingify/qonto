@@ -39,7 +39,7 @@ FEC_COLUMNS = ["JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "Comp
                "ValidDate", "Montantdevise", "Idevise"]
 JOURNALS = {"BQ": "QONTO", "AC": "ACHATS", "VT": "VENTES"}
 JOURNAL_RANK = {"VT": 0, "AC": 1, "BQ": 2}
-REIMBURSEMENT_DEFAULT = ("COMPTE JOINT JOUVE", "ADRIEN JOUVE")
+REIMBURSEMENT_DEFAULT = ()              # les noms viennent de confidential.json (fec.reimbursement-names), jamais du code
 
 
 class FecError(Exception):
@@ -381,6 +381,9 @@ class Planner:
         self.entries, self.ops, self.problems = [], [], []
         self.attachments = {}
         self.letters = 0
+        self.failure = ""                              # erreur du planificateur : le relevé retombe sur F1, pas de FEC
+        self.blocked = ""                              # mois déjà exporté : relevé imputé, mais aucun zip FEC
+        self._labels = {}
         self.pieces_pdf = {}                           # nom de PDF -> (enregistrement Qonto | octets, nom d'origine)
 
     # -- codes ----------------------------------------------------------------------------------------------------------
@@ -404,12 +407,16 @@ class Planner:
         name = third_name(transaction)
         key = third_key(transaction)
         solio_credit = self.society == "solio" and credit
+        unreliable = ""
 
         # 1. Encaissement SOLIO : un compte client par client, d'après GuestFlow.
         if solio_credit and self.gf_credits is not None:
             found = self.gf_credits.get(transaction.get("id"))
             if found and found.get("state") == "reconciled" and found.get("allocations"):
-                return self._from_guestflow(cents, found)
+                result = self._from_guestflow(cents, found)
+                if result is not None:
+                    return result
+                unreliable = "Détail GuestFlow incohérent (allocations supérieures au crédit) : montants à revoir dans GuestFlow"
 
         # 2. Encaissement d'une facture ADN-Dev émise dans Qonto.
         if credit and self.invoices:
@@ -420,7 +427,8 @@ class Planner:
         reimbursement = bool(key) and any(r in key for r in self.reimbursement)
 
         # 3. Tiers déjà imputé dans les FEC : le dernier compte utilisé.
-        learned = self.knowledge.last_imputation(key, side) if key else None
+        # (jamais pour un crédit SOLIO : le dernier voyageur n'est pas le payeur, 47100000 plus bas)
+        learned = self.knowledge.last_imputation(key, side) if key and not solio_credit else None
         if learned:
             return self._from_history(learned, reimbursement)
 
@@ -437,7 +445,9 @@ class Planner:
 
         if solio_credit:
             why = "Crédit SOLIO non rapproché dans GuestFlow"
-            if self.gf_credits is not None and transaction.get("id") in self.gf_credits:
+            if unreliable:
+                why = unreliable
+            elif self.gf_credits is not None and transaction.get("id") in self.gf_credits:
                 why = {"partial": "Rapproché en partie dans GuestFlow", "outside": "Marqué « hors activité » dans GuestFlow"}.get(
                     self.gf_credits[transaction["id"]].get("state"), "Non rapproché dans GuestFlow")
             elif self.gf_credits is None:
@@ -480,16 +490,38 @@ class Planner:
                     "why": "Opération bancaire jamais vue dans les FEC : compte du plan comptable.", "ref": None}
         return None
 
+    def _sale_client(self, allocation):
+        """(code, libellé) du client de la vente du mois qui porte le paiement ou la facture de cette allocation."""
+        keys = [k for k in ((allocation.get("invoice") or {}).get("number"), allocation.get("paymentId")) if k]
+        for sale in self.sales:
+            own = set(sale.get("paymentIds") or ()) | ({sale["invoiceNumber"]} if sale.get("invoiceNumber") else set())
+            if own & set(keys):
+                line = next((l for l in sale.get("lines") or [] if str(l.get("account") or "").startswith("411") and l.get("aux")), None)
+                if line:
+                    return line["aux"], line.get("auxLabel") or ""
+        return None
+
     def _from_guestflow(self, cents, credit):
+        """Imputation d'un crédit SOLIO d'après GuestFlow ; None si le détail est incohérent (allocation négative ou
+        total supérieur au crédit) : l'appelant l'envoie alors en 47100000, à vérifier."""
         grouped, order = {}, []
         for allocation in credit["allocations"]:
-            code = releve.client_account(allocation.get("client"))
+            amount = allocation.get("amountCents")
+            if not isinstance(amount, int) or amount < 0:
+                return None
+            if amount == 0:
+                continue
+            sale_client = self._sale_client(allocation)
+            code = sale_client[0] if sale_client else releve.client_account(allocation.get("client"))
             if code not in grouped:
-                grouped[code] = {"cents": 0, "name": allocation.get("client"), "ref": None}
+                grouped[code] = {"cents": 0, "name": (sale_client[1] if sale_client and sale_client[1] else allocation.get("client")),
+                                 "ref": None}
                 order.append(code)
-            grouped[code]["cents"] += allocation["amountCents"]
+            grouped[code]["cents"] += amount
             number = (allocation.get("invoice") or {}).get("number") or allocation.get("paymentId")
             grouped[code]["ref"] = grouped[code]["ref"] or number
+        if not order:
+            return None
         lines, states = [], []
         for code in order:
             known = code in self.knowledge.ledger.aux
@@ -498,10 +530,12 @@ class Planner:
                                self.knowledge.ledger.aux.get(code) or upper_name(grouped[code]["name"] or "Client"),
                                "Clients", grouped[code]["ref"]))
         total = sum(l["cents"] for l in lines)
+        if total > abs(cents):
+            return None
         why = ""
         if any(s == "new" for s in states):
             why = "Un client de GuestFlow n'a pas encore de compte dans les FEC : son compte est créé."
-        if total != abs(cents):
+        if total < abs(cents):
             lines.append(_line(WAITING, abs(cents) - total, complib="Compte d'attente"))
             states.append("verif")
             why = "Le détail GuestFlow ne couvre pas tout le crédit : le reste va en 47100000."
@@ -550,10 +584,10 @@ class Planner:
         named = [i for i in candidates if key and norm((i.get("client") or {}).get("name") or "") and
                  (norm((i["client"]).get("name")) in key or key in norm((i["client"]).get("name")))]
         invoice = (named or candidates)[0]
-        invoice["_matched"] = True
         code, auxlib, state = self._client_for_invoice(invoice)
         if code is None:
             return None
+        invoice["_matched"] = True
         sure = state == "sure" and (bool(named) or len(candidates) == 1)
         return {"state": "sure" if sure else state if state != "sure" else "verif",
                 "lines": [_line("411", cents, code, auxlib, "Clients", invoice.get("number"))],
@@ -562,7 +596,7 @@ class Planner:
     def _from_history(self, learned, reimbursement):
         last = learned["last"]
         sure = learned["share"] >= SURE_SHARE and not reimbursement
-        line = _line(last["compte"], 0, last["aux"], last["auxlib"], last["complib"])
+        line = _line(last["compte"], None, last["aux"], last["auxlib"], last["complib"])
         if sure:
             return {"state": "sure", "lines": [line], "ref": None,
                     "why": f"Vu {learned['n']} fois dans les FEC" + (", toujours sur ce compte." if learned["share"] == 1 else
@@ -604,7 +638,7 @@ class Planner:
             counterparts = []
             for line in imputation["lines"]:
                 cp = self._entry_line(line["compte"], line["complib"], "credit" if cents > 0 else "debit",
-                                      line["cents"] or abs(cents),
+                                      abs(cents) if line["cents"] is None else line["cents"],
                                       line["aux"], line["auxlib"])
                 cp["ref"] = line.get("ref")
                 cp["new"] = bool(line.get("new")) or (imputation["state"] == "new" and bool(line["aux"]))
@@ -722,13 +756,20 @@ class Planner:
         for sale in self.sales:
             lines = []
             for l in sale.get("lines") or []:
-                line = self._entry_line(str(l.get("account")), l.get("label") or "",
+                account = str(l.get("account"))
+                line = self._entry_line(account, l.get("label") or self._account_label(account),
                                         "debit" if l.get("debitCents") else "credit",
                                         int(l.get("debitCents") or l.get("creditCents") or 0), l.get("aux") or "",
                                         l.get("auxLabel") or "")
+                if line["aux"] and account.startswith("411") and line["aux"] not in self.knowledge.ledger.aux:
+                    line["new"] = True
+                    line["auxlib"] = line["auxlib"] or upper_name(sale.get("label") or line["aux"])
+                else:
+                    line["auxlib"] = line["auxlib"] or self.knowledge.ledger.aux.get(line["aux"], "")
                 lines.append(line)
+            suffix = SUFFIX_NEW if any(l["new"] for l in lines) else ""
             entry = {"journal": "VT", "date": _fec_iso(sale.get("date")) or datetime.date(self.year, self.month, 1),
-                     "piece": str(sale.get("piece") or ""), "lib": upper_name(sale.get("label") or sale.get("piece")),
+                     "piece": str(sale.get("piece") or ""), "lib": upper_name(sale.get("label") or sale.get("piece")) + suffix,
                      "lines": lines, "txid": None, "op": None, "invoice": sale.get("invoiceNumber"),
                      "paymentIds": list(sale.get("paymentIds") or []),
                      "pdf_bytes": _sale_pdf(sale), "pdf": ""}
@@ -739,6 +780,22 @@ class Planner:
                 continue
             self.entries.append(entry)
 
+    def _account_label(self, account):
+        """CompteLib d'un compte sans libellé : celui des FEC du cabinet, puis le plan comptable de l'outil, puis un
+        libellé générique (location, TVA collectée, clients)."""
+        if account not in self._labels:
+            found = ""
+            for f in self.knowledge.ledger.files:
+                for entry in f["entries"]:
+                    for l in entry["lines"]:
+                        if l["compte"] == account and l["complib"]:
+                            found = l["complib"]
+            found = found or releve.account_labels().get(account) or (
+                "Clients" if account.startswith("411") else "TVA collectée" if account.startswith("445")
+                else "Location" if account.startswith("706") else "")
+            self._labels[account] = found
+        return self._labels[account]
+
     def _letter_sales(self, refs):
         """Même lettre sur l'encaissement et la vente d'une même facture, quand les deux sont dans ce FEC."""
         sales = {}
@@ -747,18 +804,28 @@ class Planner:
                 sales[entry.get("invoice") or entry["piece"]] = entry
                 for payment in entry.get("paymentIds") or ():
                     sales[payment] = entry
+        # Une vente peut être payée en plusieurs fois : tous les encaissements qui visent la même vente sont lettrés
+        # ensemble, et seulement si leur somme égale la ligne 411 de la vente ; sinon rien n'est lettré.
+        groups = {}
         for ref, cps in refs.items():
             entry = sales.get(ref)
-            if not entry:
+            if entry is None:
                 continue
+            group = groups.setdefault(id(entry), (entry, []))
+            for cp in cps:
+                if not any(cp is other for other in group[1]):
+                    group[1].append(cp)
+        for entry, cps in groups.values():
             client = next((l for l in entry["lines"] if l["compte"].startswith("411")), None)
-            if client is None or not any(cp["aux"] == client["aux"] for cp in cps):
+            if client is None:
+                continue
+            mine = [cp for cp in cps if cp["aux"] == client["aux"]]
+            if not mine or sum(cp["credit"] - cp["debit"] for cp in mine) != client["debit"] - client["credit"]:
                 continue
             letter = self._next_letter()
             client["let"] = letter
-            for cp in cps:
-                if cp["aux"] == client["aux"]:
-                    cp["let"] = letter
+            for cp in mine:
+                cp["let"] = letter
 
     # -- chiffres -----------------------------------------------------------------------------------------------------
 
@@ -807,6 +874,11 @@ class Planner:
         """Lignes du FEC, dans l'ordre : date, journal (VT, AC, BQ), pièce."""
         ordered = sorted(self.entries, key=lambda e: (e["date"], JOURNAL_RANK[e["journal"]], e["piece"]))
         rows = []
+        letter_dates = {}
+        for entry in ordered:
+            for line in entry["lines"]:
+                if line.get("let"):
+                    letter_dates[line["let"]] = max(letter_dates.get(line["let"], entry["date"]), entry["date"])
         for number, entry in enumerate(ordered, start=1):
             self._check_balanced(entry)
             date = entry["date"].strftime("%Y%m%d")
@@ -816,7 +888,7 @@ class Planner:
                 rows.append([entry["journal"], JOURNALS[entry["journal"]], str(number), date, line["compte"],
                              line["complib"] or _tiers_lib(line["compte"]) or "", line["aux"], line["auxlib"], piece, date,
                              entry["lib"], fec_amount(line["debit"]), fec_amount(line["credit"]), letter,
-                             date if letter else "", date, "", ""])
+                             letter_dates[letter].strftime("%Y%m%d") if letter else "", date, "", ""])
         return rows
 
     def fec_bytes(self):
@@ -861,6 +933,8 @@ def _clean(cell):
 
 
 def fec_amount(cents):
+    if cents < 0:
+        raise FecError(f"montant négatif refusé dans le FEC ({cents} centimes)")
     return f"{cents // 100},{cents % 100:02d}"
 
 

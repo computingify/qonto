@@ -540,7 +540,9 @@ def test_already_exported_month_is_a_red_error(tmp_path, monkeypatch):
     monkeypatch.setattr(fec, "FEC_DIR", str(tmp_path / "fec"))
     fec.mark_exported("solio", 2027, 1)
     planner, report = prepare(tmp_path, monkeypatch)
-    assert planner is None and any("déjà exporté" in e for e in report.errors)
+    assert planner is not None and planner.blocked and any("déjà exporté" in e for e in report.errors)
+    assert gta.writeFec(gta.Society.SOLIO, planner, str(tmp_path / "month"), report) is None
+    assert not os.path.exists(str(tmp_path / "month"))
 
 
 def test_write_fec_reports_counts_and_problems(tmp_path, capsys):
@@ -555,3 +557,169 @@ def test_write_fec_reports_counts_and_problems(tmp_path, capsys):
     lines = [l for l in capsys.readouterr().out.splitlines() if '"source": "Imputation"' in l]
     summary = json.loads(lines[-1].split("|", 1)[1])
     assert (summary["sure"], summary["toCheck"], summary["newAccounts"]) == (0, 0, 1)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Corrections de relecture
+# ---------------------------------------------------------------------------------------------------------------------
+
+def sale_for(pieces=("p1", "p2"), account="CMARTIN", total=10000, **extra):
+    data = {"piece": "VT-1", "date": "2027-01-05", "label": "Resa", "invoiceNumber": "F1", "paymentIds": list(pieces),
+            "lines": [{"account": "411", "aux": account, "auxLabel": "MARTIN", "debitCents": total, "creditCents": 0},
+                      {"account": "70600000", "aux": "", "auxLabel": "", "debitCents": 0, "creditCents": total}], "pdf": None}
+    data.update(extra)
+    return data
+
+
+def empty_knowledge():
+    ledger = fec.Ledger()
+    ledger.files = [{"name": "x", "entries": [{"journal": "BQ", "num": "1", "date": datetime.date(2026, 9, 1), "piece": "",
+                                               "lines": []}]}]
+    return fec.Knowledge(ledger, {})
+
+
+def instalments(first=3000, second=7000):
+    gf = {"t1": {"state": "reconciled", "allocations": [{"client": "Jean Martin", "amountCents": first, "paymentId": "p1"}]},
+          "t2": {"state": "reconciled", "allocations": [{"client": "Jean Martin", "amountCents": second, "paymentId": "p2"}]}}
+    txs = [tx(1, "credit", first, "Booking", when="2027-01-03", id="t1"), tx(2, "credit", second, "Booking", when="2027-01-20", id="t2")]
+    return gf, txs
+
+
+def planned_rows(gf, txs, sales):
+    planner = fec.Planner("solio", 2027, 1, empty_knowledge(), gf_credits=gf, sales=sales)
+    planner.plan(txs, ["BQ-2701-001", "BQ-2701-002"], {})
+    return planner, planner.rows()
+
+
+def test_sale_paid_in_instalments_gets_one_letter_on_all_lines():
+    gf, txs = instalments()
+    planner, rows = planned_rows(gf, txs, [sale_for()])
+    letters = {r[13] for r in rows if r[13]}
+    assert len(letters) == 1
+    lettered = [r for r in rows if r[13]]
+    assert len(lettered) == 3 and all(r[6] == "CMARTIN" for r in lettered)
+    assert {r[14] for r in lettered} == {"20270120"}        # DateLet : la date la plus tardive de la lettre
+
+
+def test_instalments_not_summing_to_the_sale_are_not_lettered():
+    gf, txs = instalments(3000, 6000)
+    gf["t2"]["allocations"][0]["amountCents"] = 6000
+    txs[1]["amount_cents"] = 6000
+    planner, rows = planned_rows(gf, txs, [sale_for()])
+    assert not any(r[13] for r in rows)
+
+
+def test_zero_allocation_does_not_become_the_full_amount():
+    gf = {"t1": {"state": "reconciled", "allocations": [{"client": "A Martin", "amountCents": 3000, "paymentId": "p1"},
+                                                         {"client": "C Durand", "amountCents": 0, "paymentId": "p9"}]}}
+    planner = fec.Planner("solio", 2027, 1, empty_knowledge(), gf_credits=gf)
+    planner.plan([tx(1, "credit", 3000, "Booking", when="2027-01-03", id="t1")], ["BQ-2701-001"], {})
+    assert [l["cents"] for l in planner.ops[0]["lines"]] == [3000]
+
+
+def test_negative_amount_never_reaches_the_fec():
+    with pytest.raises(fec.FecError):
+        fec.fec_amount(-5)
+
+
+def test_guestflow_allocations_above_the_credit_fall_back_to_waiting_account():
+    gf = {"t1": {"state": "reconciled", "allocations": [{"client": "A Martin", "amountCents": 5000, "paymentId": "p1"}]}}
+    planner = fec.Planner("solio", 2027, 1, empty_knowledge(), gf_credits=gf)
+    planner.plan([tx(1, "credit", 3000, "Booking", when="2027-01-03", id="t1")], ["BQ-2701-001"], {})
+    op = planner.ops[0]
+    assert op["state"] == "verif" and [l["compte"] for l in op["lines"]] == [fec.WAITING]
+    assert "incohérent" in op["why"]
+    planner.rows()                                              # aucun montant négatif
+
+
+def test_solio_credit_without_guestflow_match_skips_the_history(tmp_path):
+    ledger = ledger_from(bank_pair(1, "20261101", "CDUPONT", 3000, "DUPONT", debit_bank=True), tmp_path)
+    knowledge = fec.learn(ledger, [tx(1, "credit", 3000, "Booking", when="2026-11-01", operation_type="income")])
+    planner = fec.Planner("solio", 2027, 1, knowledge, gf_credits={})
+    result = planner.impute(tx(2, "credit", 500, "Booking", when="2027-01-03", operation_type="income", id="t9"), 500)
+    assert result["lines"][0]["compte"] == fec.WAITING and result["state"] == "verif"
+
+
+def test_sale_lines_carry_a_compte_lib_and_new_clients_are_flagged():
+    gf, txs = instalments()
+    planner, rows = planned_rows(gf, txs, [sale_for()])
+    vt = [r for r in rows if r[0] == "VT"]
+    assert all(r[5] for r in vt) and {r[5] for r in vt} == {"Clients", "Location"}
+    assert all(r[10].endswith(fec.SUFFIX_NEW.upper()) or r[10].endswith(fec.SUFFIX_NEW) for r in vt)
+    entry = next(e for e in planner.entries if e["journal"] == "VT")
+    assert next(l for l in entry["lines"] if l["aux"])["new"] is True
+
+
+def test_sale_client_account_wins_over_the_name_rule_on_the_bank_side():
+    gf = {"t1": {"state": "reconciled", "allocations": [{"client": "Jean Martin-Durand", "amountCents": 10000, "paymentId": "p1"}]}}
+    sale = sale_for(("p1",), account="C000042")
+    planner = fec.Planner("solio", 2027, 1, empty_knowledge(), gf_credits=gf, sales=[sale])
+    planner.plan([tx(1, "credit", 10000, "Booking", when="2027-01-03", id="t1")], ["BQ-2701-001"], {})
+    assert planner.ops[0]["lines"][0]["aux"] == "C000042"
+    rows = planner.rows()
+    assert len({r[13] for r in rows if r[13]}) == 1
+
+
+def test_planner_failure_never_blocks_the_statement(tmp_path):
+    class Broken(fec.Planner):
+        def plan(self, *a, **k):
+            raise RuntimeError("boom")
+    planner = Broken("solio", 2027, 1, empty_knowledge())
+    path = releve.produce("solio", 2027, 1, str(tmp_path / "out"), [tx(1, "debit", 100, "Google", when="2027-01-05")], {},
+                          planner=planner)
+    assert 'class="acd"' not in open(path, encoding="utf-8").read()
+    assert "RuntimeError" in planner.failure
+
+
+def test_reimbursement_names_are_never_hard_coded():
+    assert fec.REIMBURSEMENT_DEFAULT == ()
+
+
+def test_paid_invoice_is_not_consumed_when_the_client_has_no_code():
+    planner = fec.Planner("adn-dev", 2027, 1, empty_knowledge(),
+                          invoices=[{"number": "F1", "status": "paid", "total_amount": "10.00",
+                                     "client": {"name": "", "type": "company"}, "issue_date": "2027-01-02"}])
+    assert planner.impute(tx(1, "credit", 1000, "X", operation_type="income"), 1000) is not None
+    assert not planner.invoices[0].get("_matched")
+
+
+def sales_response(entries):
+    return {"version": 1, "month": "2027-01", "entries": entries}
+
+
+def test_fetch_sales_drops_invalid_entries_with_a_warning():
+    class Response:
+        status_code = 200
+        content = b""
+        def json(self):
+            good = {"pieceRef": "VT-1", "date": "2027-01-05", "label": "x", "paymentIds": [],
+                    "lines": [{"account": "411", "aux": "C1", "debitCents": 100}, {"account": "706", "creditCents": 100}]}
+            return sales_response([good, dict(good, pieceRef=""), dict(good, pieceRef="VT-2", date=None),
+                                   dict(good, pieceRef="VT-3", lines=[{"account": "", "debitCents": 1}]),
+                                   dict(good, pieceRef="VT-4", lines=[{"account": "706", "creditCents": -5}])])
+    config = {"url": "https://gf.example.test", "key": "k", "secret": "s"}
+    result = guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(), now_ms=1)
+    assert [s["piece"] for s in result["sales"]] == ["VT-1"] and len(result["warnings"]) == 4
+
+
+def test_fec_without_bank_journal_has_its_own_message(tmp_path, monkeypatch):
+    folder = tmp_path / "fec" / "solio"
+    folder.mkdir(parents=True)
+    (folder / "cabinet.txt").write_bytes(fec_bytes([fec_line("VT", 1, "20261015", "411", "CAVISTO", "AVISTO", debit="1,00")]))
+    planner, report = prepare(tmp_path, monkeypatch)
+    assert planner is None and any("sans journal de banque" in e for e in report.errors)
+    assert not any("illisible" in e for e in report.errors)
+
+
+def test_produce_releve_reports_a_planner_failure_but_still_succeeds(tmp_path, monkeypatch):
+    class Broken(fec.Planner):
+        def plan(self, *a, **k):
+            raise RuntimeError("boom")
+    planner = Broken("solio", 2027, 1, empty_knowledge())
+    client = type("C", (), {"attachments": {}, "leftIds": {}})()
+    monkeypatch.setattr(gta.extInfoAccess, "getIban", lambda s: "")
+    report = status.Report("solio")
+    ok = gta.produceReleve(gta.Society.SOLIO, datetime.datetime(2027, 1, 28), str(tmp_path / "m"), client, report,
+                           lambda: [tx(1, "debit", 100, "Google", when="2027-01-05")], {}, planner)
+    assert ok and any("FEC non produit" in e for e in report.errors)
+    assert gta.writeFec(gta.Society.SOLIO, planner, str(tmp_path / "m"), report) is None

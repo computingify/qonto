@@ -23,6 +23,7 @@ import hmac
 import html
 import json
 import os
+import re
 import time
 from urllib.parse import quote, urlparse
 
@@ -178,14 +179,18 @@ def fetch_sales(config, year, month, http_get=None, now_ms=None):
         raise GuestFlowError("Version du contrat des ventes inconnue", f"version {data.get('version') if isinstance(data, dict) else '?'}")
     if data.get("month") != month_param(year, month) or not isinstance(data.get("entries"), list):
         raise GuestFlowError("Réponse des ventes inattendue", "mois ou liste des écritures incorrects")
-    sales = []
+    sales, warnings = [], []
     for entry in data["entries"]:
         if not isinstance(entry, dict):
             raise GuestFlowError("Réponse des ventes inattendue", "écriture illisible")
+        problem = _sale_problem(entry)
+        if problem:
+            warnings.append(f"vente GuestFlow {entry.get('pieceRef') or '?'} ignorée : {problem}")
+            continue
         client = entry.get("client") or {}
         invoice = entry.get("invoice") or {}
         lines = []
-        for line in entry.get("lines") or []:
+        for line in entry["lines"]:
             aux = line.get("aux") or ""
             lines.append({"account": line.get("account"), "aux": aux,
                           "auxLabel": (client.get("label") or "") if aux and aux == client.get("account") else "",
@@ -196,7 +201,33 @@ def fetch_sales(config, year, month, http_get=None, now_ms=None):
         sales.append({"piece": entry.get("pieceRef") or "", "date": entry.get("date"), "label": entry.get("label") or "",
                       "invoiceNumber": invoice.get("number"), "paymentIds": list(entry.get("paymentIds") or []),
                       "lines": lines, "pdf": pdf})
-    return {"version": data["version"], "month": data["month"], "sales": sales}
+    return {"version": data["version"], "month": data["month"], "sales": sales, "warnings": warnings}
+
+
+def _sale_problem(entry):
+    """Raison pour laquelle une écriture de vente est inutilisable (None si elle est valide)."""
+    if not isinstance(entry.get("pieceRef"), str) or not entry["pieceRef"].strip():
+        return "pièce sans référence"
+    date = entry.get("date")
+    try:
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        return f"date invalide ({date!r})"
+    lines = entry.get("lines")
+    if not isinstance(lines, list) or not lines:
+        return "aucune ligne"
+    for line in lines:
+        if not isinstance(line, dict) or not isinstance(line.get("account"), str) or not line["account"].strip():
+            return "ligne sans compte"
+        for key in ("debitCents", "creditCents"):
+            value = line.get(key, 0)
+            if value is None:
+                value = 0
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return f"montant invalide ({key} = {value!r})"
+    return None
 
 
 def fetch_sale_pdf(config, piece_ref, http_get=None, now_ms=None):

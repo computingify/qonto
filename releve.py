@@ -383,7 +383,13 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
     labels = account_labels()
     code = f"{year % 100:02d}{month:02d}"
     # Spec 011, F2 : imputation d'après les FEC du cabinet. Le planificateur voit les opérations dans l'ordre du relevé.
-    planned = planner.plan(ordered, [f"BQ-{code}-{n:03d}" for n in range(1, len(ordered) + 1)], attachments) if planner else None
+    planned = None
+    if planner:
+        try:
+            planned = planner.plan(ordered, [f"BQ-{code}-{n:03d}" for n in range(1, len(ordered) + 1)], attachments)
+        except Exception as e:      # jamais bloquant : le relevé sort sans imputation, l'appelant signale l'échec
+            planner.failure = f"{type(e).__name__}: {e}"
+            planner = None
 
     ops, credits, debits = [], 0, 0
     for index, transaction in enumerate(ordered, start=1):
