@@ -13,3 +13,4 @@ amazon-profile/
 browser-profile/
 .pytest_cache/
 .playwright-mcp/
+fec/

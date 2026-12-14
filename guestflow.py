@@ -23,8 +23,9 @@ import hmac
 import html
 import json
 import os
+import re
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import requests
 
@@ -40,6 +41,7 @@ except Exception:  # pragma: no cover - Python < 3.9 ou base de fuseaux absente
 CONTRACT_VERSION = 1
 TIMEOUT_SECONDS = 30
 RECEIPTS_PATH = "/connector/accounting/v1/receipts"
+SALES_PATH = "/connector/accounting/v1/sales"      # spec 011, F2 : ventes du mois (route côté GuestFlow à venir)
 EMPTY_BODY_SHA256 = hashlib.sha256(b"").hexdigest()
 SOURCE = "Encaissements"
 
@@ -140,6 +142,108 @@ def fetch_receipts(config, year, month, http_get=None, now_ms=None):
     except ValueError:
         raise GuestFlowError("Réponse GuestFlow illisible", "JSON invalide")
     return check_structure(data, year, month)
+
+
+def fetch_sales(config, year, month, http_get=None, now_ms=None):
+    """
+    Ventes du mois pour le FEC (spec 011, F2) : `GET /connector/accounting/v1/sales?month=AAAA-MM`, même signature que
+    les encaissements. Contrat v1 (prompt GuestFlow du 14/12/2026) : {version: 1, month, entries: [{pieceRef, date,
+    label, client: {account, label}, reservationId, paymentIds: [...], lines: [{account, aux, debitCents, creditCents}],
+    invoice: {number, hasPdf} | null}]}. Le PDF d'une facture se lit sur `GET /connector/accounting/v1/sales/<pieceRef>/pdf`.
+    Renvoie {"sales": [...]} au format interne du FEC. Route absente (404), injoignable ou illisible : GuestFlowError,
+    le FEC sort alors sans le journal VT de SOLIO.
+    """
+    http_get = http_get or requests.get
+    path = f"{SALES_PATH}?month={month_param(year, month)}"
+    timestamp = int(now_ms if now_ms is not None else time.time() * 1000)
+    base = config["url"].rstrip("/")
+    host = urlparse(base).hostname or base
+    try:
+        response = http_get(base + path, headers=request_headers(config, path, timestamp), timeout=TIMEOUT_SECONDS)
+    except requests.Timeout:
+        raise GuestFlowError("GuestFlow injoignable", f"délai de {TIMEOUT_SECONDS} s dépassé sur {host}")
+    except requests.RequestException as e:
+        raise GuestFlowError("GuestFlow injoignable", f"{type(e).__name__} sur {host} : {str(e)[:150]}")
+    code = response.status_code
+    if code == 404:
+        raise GuestFlowError("Route des ventes absente", "GuestFlow pas encore à jour (réponse 404)")
+    if code in (401, 403):
+        raise GuestFlowError("GuestFlow refuse la clé ou la signature", f"réponse {code}")
+    if code != 200:
+        raise GuestFlowError(f"GuestFlow a répondu {code}", _snippet(response))
+    try:
+        data = response.json()
+    except ValueError:
+        raise GuestFlowError("Réponse GuestFlow illisible", "JSON invalide")
+    if not isinstance(data, dict) or data.get("version") != CONTRACT_VERSION:
+        raise GuestFlowError("Version du contrat des ventes inconnue", f"version {data.get('version') if isinstance(data, dict) else '?'}")
+    if data.get("month") != month_param(year, month) or not isinstance(data.get("entries"), list):
+        raise GuestFlowError("Réponse des ventes inattendue", "mois ou liste des écritures incorrects")
+    sales, warnings = [], []
+    for entry in data["entries"]:
+        if not isinstance(entry, dict):
+            raise GuestFlowError("Réponse des ventes inattendue", "écriture illisible")
+        problem = _sale_problem(entry)
+        if problem:
+            warnings.append(f"vente GuestFlow {entry.get('pieceRef') or '?'} ignorée : {problem}")
+            continue
+        client = entry.get("client") or {}
+        invoice = entry.get("invoice") or {}
+        lines = []
+        for line in entry["lines"]:
+            aux = line.get("aux") or ""
+            lines.append({"account": line.get("account"), "aux": aux,
+                          "auxLabel": (client.get("label") or "") if aux and aux == client.get("account") else "",
+                          "debitCents": int(line.get("debitCents") or 0), "creditCents": int(line.get("creditCents") or 0)})
+        pdf = None
+        if invoice.get("hasPdf") and entry.get("pieceRef"):
+            pdf = fetch_sale_pdf(config, entry["pieceRef"], http_get=http_get, now_ms=now_ms)
+        sales.append({"piece": entry.get("pieceRef") or "", "date": entry.get("date"), "label": entry.get("label") or "",
+                      "invoiceNumber": invoice.get("number"), "paymentIds": list(entry.get("paymentIds") or []),
+                      "lines": lines, "pdf": pdf})
+    return {"version": data["version"], "month": data["month"], "sales": sales, "warnings": warnings}
+
+
+def _sale_problem(entry):
+    """Raison pour laquelle une écriture de vente est inutilisable (None si elle est valide)."""
+    if not isinstance(entry.get("pieceRef"), str) or not entry["pieceRef"].strip():
+        return "pièce sans référence"
+    date = entry.get("date")
+    try:
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        return f"date invalide ({date!r})"
+    lines = entry.get("lines")
+    if not isinstance(lines, list) or not lines:
+        return "aucune ligne"
+    for line in lines:
+        if not isinstance(line, dict) or not isinstance(line.get("account"), str) or not line["account"].strip():
+            return "ligne sans compte"
+        for key in ("debitCents", "creditCents"):
+            value = line.get(key, 0)
+            if value is None:
+                value = 0
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return f"montant invalide ({key} = {value!r})"
+    return None
+
+
+def fetch_sale_pdf(config, piece_ref, http_get=None, now_ms=None):
+    """PDF d'une facture de vente ; None si GuestFlow ne le rend pas (la vente reste dans le FEC, sans pièce jointe)."""
+    http_get = http_get or requests.get
+    path = f"{SALES_PATH}/{quote(str(piece_ref), safe='')}/pdf"
+    timestamp = int(now_ms if now_ms is not None else time.time() * 1000)
+    try:
+        response = http_get(config["url"].rstrip("/") + path, headers=request_headers(config, path, timestamp),
+                            timeout=TIMEOUT_SECONDS)
+    except requests.RequestException:
+        return None
+    content = getattr(response, "content", b"") or b""
+    if response.status_code != 200 or not content.startswith(b"%PDF"):
+        return None
+    return content
 
 
 def _snippet(response):

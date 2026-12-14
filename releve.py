@@ -25,6 +25,7 @@ import unicodedata
 import guestflow
 
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "releve.html")
+TEMPLATE_FEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "releve_acd.html")   # spec 011, F2
 WORK_SUFFIX = "_justificatifs"
 BANK_ACCOUNT = "51200000"
 WAITING_ACCOUNT = "47100000"
@@ -362,7 +363,7 @@ def missing_downloads(transactions, attachments, year, month):
 
 
 def build_model(society, year, month, transactions, attachments=None, left_ids=None, gf_credits=None,
-                iban="", other_ibans=(), other_names=(), now=None, docs=None):
+                iban="", other_ibans=(), other_names=(), now=None, docs=None, planner=None):
     """
     Modèle du relevé (JSON). `transactions` : toutes celles autour du mois (le tri par mois se fait ici, en
     heure de Paris). `attachments` : {id de transaction: [{name, sha256, ...}]}. `gf_credits` : {id: crédit
@@ -381,6 +382,14 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
         opening = _balance(ordered[0]) - signed_cents(ordered[0])
     labels = account_labels()
     code = f"{year % 100:02d}{month:02d}"
+    # Spec 011, F2 : imputation d'après les FEC du cabinet. Le planificateur voit les opérations dans l'ordre du relevé.
+    planned = None
+    if planner:
+        try:
+            planned = planner.plan(ordered, [f"BQ-{code}-{n:03d}" for n in range(1, len(ordered) + 1)], attachments)
+        except Exception as e:      # jamais bloquant : le relevé sort sans imputation, l'appelant signale l'échec
+            planner.failure = f"{type(e).__name__}: {e}"
+            planner = None
 
     ops, credits, debits = [], 0, 0
     for index, transaction in enumerate(ordered, start=1):
@@ -389,6 +398,10 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
         debits += cents if cents < 0 else 0
         piece = f"BQ-{code}-{index:03d}"
         proposal = propose_account(transaction, cents, society, gf_credits, other_ibans, other_names)
+        if planned is not None:
+            acct, lbl = planner.display(planned[index - 1])
+            proposal = {"acct": acct, "lbl": lbl, "src": "GuestFlow" if planned[index - 1]["gf"] else None,
+                        "why": planned[index - 1]["why"] if planned[index - 1]["state"] != "sure" else ""}
         vat_cents = cents_of(transaction, "vat_amount")
         vat = [rate_label(transaction.get("vat_rate")), vat_cents] if vat_cents is not None else None
         third = (transaction.get("clean_counterparty_name") or transaction.get("label") or "Opération").strip()
@@ -417,8 +430,14 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
         }
         if not files and transaction.get("id") in left_ids:
             entry["miss"] = f"Laissé sans justificatif à la génération du mois ({left_ids[transaction['id']]})."
-        if gf_credits and proposal["src"] == "GuestFlow":
+        if gf_credits and proposal["src"] == "GuestFlow" and transaction.get("id") in gf_credits:
             entry["gf"] = gf_detail(gf_credits[transaction["id"]])
+        if planned is not None:
+            op = planned[index - 1]
+            entry["st"] = op["state"]
+            entry["ent"] = [fec_entry(e, labels) for e in op["entries"]]
+            entry["pdfs"] = op["pdfs"]
+            entry["cplt"] = (entry["pay"] if not entry.get("gf") else f"{len(entry['gf'])} client(s)").upper()
         ops.append(entry)
 
     closing = (opening + credits + debits) if opening is not None else None
@@ -431,7 +450,7 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
     first = datetime.date(year, month, 1)
     last = (first.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
     now = now or datetime.datetime.now()
-    return {
+    result = {
         "society": name.upper(), "badge": {"adn-dev": "AD", "adn-group": "AG", "solio": "SO"}.get(name, name[:2].upper()),
         "month": f"{year:04d}-{month:02d}", "monthLabel": f"{MONTHS[month - 1]} {year}", "monthName": MONTHS[month - 1],
         "firstDay": "1er " + MONTHS[month - 1], "lastDay": f"{last.day} {MONTHS[month - 1]}",
@@ -440,6 +459,17 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
         "closing": closing, "qontoClosing": qonto_closing,
         "bank": BANK_ACCOUNT, "labels": labels, "ops": ops, "recap": recap(ops, labels),
     }
+    if planner:
+        result["fec"] = True
+        result["counts"] = planner.counts()
+    return result
+
+
+def fec_entry(entry, labels):
+    """Une écriture générée pour le relevé : lignes [compte, auxiliaire, intitulé, débit, crédit, lettre, nouveau]."""
+    return {"j": entry["journal"], "dt": entry["date"].strftime("%d/%m"), "piece": entry["piece"], "lib": entry["lib"],
+            "lines": [[l["compte"], l["aux"], l["auxlib"] or l["complib"] or labels.get(l["compte"], ""), l["debit"],
+                       l["credit"], l.get("let") or "", bool(l.get("new"))] for l in entry["lines"]]}
 
 
 def vat_account(account):
@@ -735,7 +765,7 @@ def _json_script(value):
 
 def render(model, bundle):
     """Le fichier HTML complet. Les justificatifs sont des blocs base64 distincts, décodés au clic."""
-    with open(TEMPLATE, encoding="utf-8") as handle:
+    with open(TEMPLATE_FEC if model.get("fec") else TEMPLATE, encoding="utf-8") as handle:
         template = handle.read()
     payload = dict(model)
     payload["docs"] = bundle.documents
@@ -804,7 +834,7 @@ def expected_hashes(attachments):
 # --- Orchestration ----------------------------------------------------------------------------------------------------
 
 def produce(society, year, month, directory, transactions, attachments, left_ids=None, gf_credits=None, iban="",
-            other_ibans=(), other_names=(), now=None, read=None):
+            other_ibans=(), other_names=(), now=None, read=None, planner=None):
     """
     Écrit `Releve_<SOCIETE>_AAAA-MM.html` dans `directory`, après vérification. `attachments` : {id de transaction:
     [{path, name, sha256}]}. `read` : lecteur de fichier (tests). Lève ReleveError si le relevé ne peut pas être
@@ -829,7 +859,7 @@ def produce(society, year, month, directory, transactions, attachments, left_ids
 
     try:
         model = build_model(society, year, month, transactions, attachments, left_ids, gf_credits, iban,
-                            other_ibans, other_names, now, document)
+                            other_ibans, other_names, now, document, planner)
         for op in model["ops"]:
             for entry in op["files"]:
                 entry["docExt"] = bundle.documents[entry["doc"]]["ext"]

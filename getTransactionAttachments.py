@@ -18,6 +18,7 @@ import printElement
 import decision
 import guestflow
 import releve
+import fec
 from datetime import datetime, date, timedelta, timezone
 from dateutil.relativedelta import relativedelta
 
@@ -226,7 +227,102 @@ def qontoMonthTransactions(qontoClient, month, society):
                                       until=until, iban=extInfoAccess.getIban(society) or None)
 
 
-def produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransactions, guestflowDetails):
+def prepareFec(society, lastMonth, qontoClient, report, monthTransactions, guestflowDetails):
+    """Spec 011, F2 : prépare l'imputation d'après les FEC du cabinet (`fec/<société>/`). Renvoie un `fec.Planner`, ou
+    None quand F2 ne s'applique pas (avant janvier 2027, mois déjà exporté, aucun FEC, SIREN absent) : le relevé garde
+    alors son compte du plan comptable et aucun FEC n'est produit. Ne lève jamais."""
+    year, month = lastMonth.year, lastMonth.month
+    if not fec.active(year, month):
+        return None
+    title = "FEC non produit"
+    blocked = ""
+    try:
+        fec.check_not_exported(society, year, month)
+    except fec.FecError as e:
+        # Le relevé garde son imputation de style ACD, seul le zip FEC est refusé (un second import dédoublerait).
+        blocked = str(e)
+        report.error(title + " : mois déjà exporté", blocked)
+    try:
+        ledger = fec.load_dir(os.path.join(fec.FEC_DIR, society.value))
+    except Exception as e:
+        report.error(title, f"FEC du cabinet illisible ({type(e).__name__}: {e})")
+        return None
+    if ledger.empty:
+        report.warning("Aucun FEC dans fec/" + society.value,
+                       "pas d'export pour ACD ce mois-ci ; le relevé garde le compte du plan comptable")
+        return None
+    siren = extInfoAccess.getSiren(society)
+    if len(siren) != 9:
+        report.warning(title, "SIREN absent de confidential.json (qonto." + society.value + ".siren, 9 chiffres)")
+        return None
+    span = ledger.bank_dates()
+    if span is None:
+        report.error(title, "FEC du cabinet sans journal de banque (aucune écriture BQ) : rien à rapprocher de Qonto")
+        return None
+    try:
+        since = (datetime.combine(span[0], datetime.min.time()) - timedelta(days=fec.MATCH_DAYS)).strftime("%Y-%m-%dT00:00:00.000Z")
+        until = min(datetime.combine(span[1], datetime.min.time()) + timedelta(days=fec.MATCH_DAYS + 1),
+                    datetime.now()).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        history = sources.fetch_transactions(qontoClient.baseUrl, qontoClient.genericHeaders, since, until=until,
+                                             iban=extInfoAccess.getIban(society) or None)
+    except Exception as e:
+        report.error(title, f"historique Qonto illisible pour apprendre des FEC ({type(e).__name__}: {e})")
+        return None
+    sales, invoices = [], []
+    if society == Society.SOLIO:
+        config = guestflow.load_config(society)
+        try:
+            if not config or guestflow.insecure_url(config["url"]):
+                raise guestflow.GuestFlowError("Ventes GuestFlow non lues", "entrée guestflow absente ou adresse non sécurisée")
+            fetched = guestflow.fetch_sales(config, year, month)
+            sales = fetched["sales"]
+            for warning in fetched.get("warnings") or []:
+                report.warning("Vente GuestFlow ignorée", warning)
+        except guestflow.GuestFlowError as e:
+            report.warning(e.title, f"{e.detail} ; journal des ventes SOLIO absent du FEC, le CSV des ventes reste à importer à part")
+        except Exception as e:
+            report.warning("Ventes GuestFlow non lues", f"{type(e).__name__} ; journal des ventes SOLIO absent du FEC")
+    elif society == Society.ADN_DEV:
+        try:
+            invoices = fec.fetch_client_invoices(qontoClient.baseUrl, qontoClient.genericHeaders)
+        except Exception as e:
+            report.warning("Factures émises Qonto non lues",
+                           f"{type(e).__name__}: {str(e)[:120]} ; journal des ventes ADN-Dev absent du FEC")
+    others = [other for other in Society if other != society]
+    try:
+        planner = fec.Planner(
+            society, year, month, fec.learn(ledger, history),
+            gf_credits=guestflowDetails.get("credits") if society == Society.SOLIO else None,
+            invoices=invoices, sales=sales,
+            reimbursement=extInfoAccess.getReimbursementNames(),
+            other_ibans=[extInfoAccess.getIban(other) or "" for other in others],
+            other_names=releve.society_name_patterns(society))
+    except Exception as e:
+        report.error(title, f"apprentissage des FEC impossible ({type(e).__name__}: {e})")
+        return None
+    planner.siren = siren
+    planner.blocked = blocked
+    return planner
+
+
+def writeFec(society, planner, dirName, report):
+    """Écrit `<SIREN>FEC<AAAAMMJJ>.zip` dans le dossier du mois et publie « Imputation : N sûres · M à vérifier »."""
+    if planner.blocked or planner.failure:
+        return None
+    try:
+        path = planner.write(dirName, planner.siren)
+    except Exception as e:
+        report.error("FEC non produit", f"{type(e).__name__}: {e}")
+        return None
+    for problem in planner.problems:
+        report.warning("FEC", problem)
+    counts = planner.counts()
+    decision.summary(society, f"Imputation : {counts['sure']} sûres · {counts['verif']} à vérifier", source="Imputation",
+                     extra={"sure": counts["sure"], "toCheck": counts["verif"], "newAccounts": counts["new"]})
+    return path
+
+
+def produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransactions, guestflowDetails, planner=None):
     """Spec 011, F1 : écrit `Releve_<SOCIETE>_AAAA-MM.html` dans le dossier du mois, après avoir vérifié que chaque
     justificatif téléchargé y figure. Renvoie False (avec une erreur précise dans le rapport) si le relevé ne peut pas
     être produit : l'appelant ne produit alors pas le zip."""
@@ -244,13 +340,15 @@ def produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransac
             gf_credits=guestflowDetails.get("credits") if society == Society.SOLIO else None,
             iban=extInfoAccess.getIban(society) or "",
             other_ibans=[extInfoAccess.getIban(other) or "" for other in others],
-            other_names=releve.society_name_patterns(society))
+            other_names=releve.society_name_patterns(society), planner=planner)
     except releve.ReleveError as e:
         report.error(title, str(e))
         return False
     except Exception as e:   # filet : aucune exception ne doit laisser partir un zip sans justificatifs
         report.error(title, f"{type(e).__name__}: {e}")
         return False
+    if planner is not None and planner.failure:
+        report.error("FEC non produit", f"imputation impossible, relevé produit sans imputation ({planner.failure})")
     return True
 
 
@@ -323,10 +421,12 @@ def processSociety(society, lastMonth, interactive):
                       details=guestflowDetails)
 
     # Spec 011 : relevé HTML, justificatifs intégrés. Sans lui, pas de zip (jamais de repli sans justificatifs).
-    if not produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransactions, guestflowDetails):
+    planner = prepareFec(society, lastMonth, qontoClient, report, monthTransactions, guestflowDetails)
+    if not produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransactions, guestflowDetails, planner):
         shutil.rmtree(dirName, ignore_errors=True)
         shutil.rmtree(workDir, ignore_errors=True)
         return report
+    fecWritten = bool(planner) and bool(writeFec(society, planner, dirName, report))
 
     # Copy zip file localy
     cpPath = extInfoAccess.getZipFileDestination(society)
@@ -358,6 +458,8 @@ def processSociety(society, lastMonth, interactive):
                 f"{cpPath} ({type(e).__name__}: {e})",
             )
         else:
+            if fecWritten:                       # spec 011, F2 (arbitrage 10) : ce mois ne sera plus refait en FEC
+                fec.mark_exported(society, lastMonth.year, lastMonth.month)
             openFileExplorer(cpPath)
 
     # Remove tmp files

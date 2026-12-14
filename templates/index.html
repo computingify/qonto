@@ -225,9 +225,19 @@
             return h;
         }
 
+        // Imputation d'après les FEC du cabinet (spec 011, F2) : « Imputation : N sûres · M à vérifier ».
+        function imputationChips(id) {
+            const c = (state.data.counts[id] || {}).Imputation;
+            if (!c) return '';
+            let h = '<span class="src">Imputation</span>';
+            h += `<span class="chip ok">${plural(c.sure || 0, 'sûre', 'sûres')}</span>`;
+            if (c.toCheck) h += `<span class="chip warn">${c.toCheck} à vérifier</span>`;
+            if (c.newAccounts) h += `<span class="chip info">${plural(c.newAccounts, 'nouveau compte', 'nouveaux comptes')}</span>`;
+            return h;
+        }
+
         function counterChips(id) {
-            const a = amazonChips(id), e = encaissementsChips(id);
-            return a && e ? a + '<span class="brk"></span>' + e : a + e;
+            return [amazonChips(id), encaissementsChips(id), imputationChips(id)].filter(Boolean).join('<span class="brk"></span>');
         }
 
         // Texte avec liens cliquables (les problèmes Amazon portent l'URL de la commande).
