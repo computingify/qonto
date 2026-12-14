@@ -4,6 +4,7 @@ pytest
 requests
 flask
 python-dateutil
+Pillow
 google-api-python-client
 google-auth-httplib2
 google-auth-oauthlib
