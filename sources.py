@@ -20,10 +20,17 @@ est commun et produit les mêmes messages pour toutes les sources.
 import json
 import os
 import subprocess
+from datetime import datetime, timezone
 
 import requests
 
 import decision
+
+try:
+    from zoneinfo import ZoneInfo
+    PARIS = ZoneInfo("Europe/Paris")
+except Exception:  # pragma: no cover - base de fuseaux absente
+    PARIS = None
 
 MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
           "août", "septembre", "octobre", "novembre", "décembre"]
@@ -43,9 +50,18 @@ def issuer(transaction):
 
 
 def transaction_month(transaction):
-    """(année, mois) de la transaction, comme le zip : date de règlement d'abord."""
+    """(année, mois) de la transaction, comme le zip et le relevé HTML (spec 011) : date de règlement d'abord,
+    en heure de Paris. Une opération du 30/11 à 23:30 UTC est en décembre à Paris."""
     date = transaction.get("settled_at") or transaction.get("emitted_at") or ""
-    return int(date[:4]), int(date[5:7])
+    try:
+        moment = datetime.fromisoformat(date.replace("Z", "+00:00"))
+    except ValueError:
+        return int(date[:4]), int(date[5:7])
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    if PARIS is not None:
+        moment = moment.astimezone(PARIS)
+    return moment.year, moment.month
 
 
 def transaction_date(transaction):

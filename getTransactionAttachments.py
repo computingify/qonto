@@ -17,6 +17,7 @@ import traceback
 import printElement
 import decision
 import guestflow
+import releve
 from datetime import datetime, date, timedelta, timezone
 from dateutil.relativedelta import relativedelta
 
@@ -199,12 +200,18 @@ def attachAfter(argv):
     return 0 if not failed else 1
 
 
+# La lecture se fait par date d'émission, le mois par date de valeur : une carte autorisée longtemps avant son
+# règlement (hôtel, location, capture différée) doit encore être lue. 60 jours couvrent ces délais, et le solde
+# d'ouverture se lit sur l'opération précédente.
+WINDOW_BEFORE_DAYS = 60
+
+
 def qontoMonthWindow(month, now=None):
-    """Fenêtre (since, until) du mois avec une semaine de marge de chaque côté. La fin est bornée à
+    """Fenêtre (since, until) du mois : 60 jours de marge avant, une semaine après. La fin est bornée à
     l'instant présent : Qonto refuse (400) un `emitted_at_to` dans le futur, ce qui arrive quand on
     génère le mois entre le 1er et le 7 du mois suivant."""
     first = month.replace(day=1)
-    since = (first - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
+    since = (first - timedelta(days=WINDOW_BEFORE_DAYS)).strftime("%Y-%m-%dT00:00:00.000Z")
     end = datetime(first.year, first.month, first.day, tzinfo=timezone.utc) + relativedelta(months=1) + timedelta(days=7)
     now = now or datetime.now(timezone.utc)
     until = min(end, now).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -219,12 +226,41 @@ def qontoMonthTransactions(qontoClient, month, society):
                                       until=until, iban=extInfoAccess.getIban(society) or None)
 
 
+def produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransactions, guestflowDetails):
+    """Spec 011, F1 : écrit `Releve_<SOCIETE>_AAAA-MM.html` dans le dossier du mois, après avoir vérifié que chaque
+    justificatif téléchargé y figure. Renvoie False (avec une erreur précise dans le rapport) si le relevé ne peut pas
+    être produit : l'appelant ne produit alors pas le zip."""
+    title = "Relevé HTML non produit, zip non généré"
+    try:
+        transactions = monthTransactions()
+    except Exception as e:
+        report.error(title, f"lecture des transactions Qonto impossible ({type(e).__name__}: {e})")
+        return False
+    others = [other for other in Society if other != society]
+    try:
+        releve.produce(
+            society, lastMonth.year, lastMonth.month, dirName, transactions, qontoClient.attachments,
+            left_ids=qontoClient.leftIds,
+            gf_credits=guestflowDetails.get("credits") if society == Society.SOLIO else None,
+            iban=extInfoAccess.getIban(society) or "",
+            other_ibans=[extInfoAccess.getIban(other) or "" for other in others],
+            other_names=releve.society_name_patterns(society))
+    except releve.ReleveError as e:
+        report.error(title, str(e))
+        return False
+    except Exception as e:   # filet : aucune exception ne doit laisser partir un zip sans justificatifs
+        report.error(title, f"{type(e).__name__}: {e}")
+        return False
+    return True
+
+
 def processSociety(society, lastMonth, interactive):
     """Traite une société et renvoie son rapport d'anomalies."""
     report = status.Report(society)
     status.running(society)
 
     dirName = lastMonth.strftime("%Y_%m_") + society
+    workDir = releve.work_dir(dirName)       # justificatifs, hors du dossier zippé (spec 011)
     qontoClient = buildQonto(dirName, lastMonth, society)
 
     # Spec 007 : relevés Bourse Direct en premier (connexion demandée tout de suite),
@@ -247,6 +283,7 @@ def processSociety(society, lastMonth, interactive):
         # « Arrêter ici » (spec 003) : pas de zip pour cette société.
         report.absorb(qontoClient.report)
         shutil.rmtree(dirName, ignore_errors=True)
+        shutil.rmtree(workDir, ignore_errors=True)
         detail = "il manque : " + ", ".join(stop.missing) if stop.missing else ""
         if stop.files_joined:
             detail += f"{' ' if detail else ''}({stop.files_joined} fichier(s) joint(s) sur Qonto avant l'arrêt)"
@@ -259,19 +296,37 @@ def processSociety(society, lastMonth, interactive):
         if user_input == 'y':
             print("Printing...")
             print(f"dirName = {dirName}")
-            printElement.process(dirName)
+            for folder in (dirName, workDir):      # relevés puis justificatifs, comme avant la spec 011
+                if os.path.isdir(folder):
+                    printElement.process(folder)
 
-    if not os.path.isdir(dirName):
+    if not os.path.isdir(dirName) and not os.path.isdir(workDir):
         report.error(
             "Aucun fichier à archiver",
             f"le répertoire {dirName} n'a pas été créé, le zip ne peut pas être généré",
         )
         return report
+    os.makedirs(dirName, exist_ok=True)
+
+    # Les transactions du mois sont lues une seule fois : GuestFlow (contrôle croisé) et le relevé HTML les partagent.
+    cache = {}
+
+    def monthTransactions():
+        if "transactions" not in cache:
+            cache["transactions"] = qontoMonthTransactions(qontoClient, lastMonth, society)
+        return cache["transactions"]
 
     # Spec 010 : relevé des encaissements tiré de GuestFlow, dans le dossier du mois avant le zip.
     # Sans entrée `guestflow` pour la société : aucun appel. Tout échec est un avertissement, le zip sort quand même.
-    guestflow.produce(society, lastMonth.year, lastMonth.month, dirName, report,
-                      lambda: qontoMonthTransactions(qontoClient, lastMonth, society))
+    guestflowDetails = {}
+    guestflow.produce(society, lastMonth.year, lastMonth.month, dirName, report, monthTransactions,
+                      details=guestflowDetails)
+
+    # Spec 011 : relevé HTML, justificatifs intégrés. Sans lui, pas de zip (jamais de repli sans justificatifs).
+    if not produceReleve(society, lastMonth, dirName, qontoClient, report, monthTransactions, guestflowDetails):
+        shutil.rmtree(dirName, ignore_errors=True)
+        shutil.rmtree(workDir, ignore_errors=True)
+        return report
 
     # Copy zip file localy
     cpPath = extInfoAccess.getZipFileDestination(society)
@@ -306,6 +361,7 @@ def processSociety(society, lastMonth, interactive):
             openFileExplorer(cpPath)
 
     # Remove tmp files
+    shutil.rmtree(workDir, ignore_errors=True)
     try:
         shutil.rmtree(dirName)
     except FileNotFoundError:

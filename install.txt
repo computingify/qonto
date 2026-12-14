@@ -7,6 +7,7 @@ google-auth-httplib2
 google-auth-oauthlib
 dateparser
 python-dateutil
+Pillow
 urllib3<2.0.0
 PySimpleGUI
 flaskplaywright

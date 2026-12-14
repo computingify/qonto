@@ -110,6 +110,25 @@ l'export (404 : « GuestFlow pas encore à jour »), répond autre chose que
 la version 1 du contrat, ou quand un crédit est non rapproché / rapproché
 en partie / absent de GuestFlow (il ne l'a pas encore lu). Dans ce cas :
 rapprocher dans GuestFlow, puis régénérer le mois (question « remplacer ? »).
+
+----------------------------------------
+  Relevé HTML du mois (comptable)
+----------------------------------------
+Pendant « Générer le mois » (jamais « Joindre les justificatifs »), les trois
+sociétés ajoutent au zip Releve_<SOCIETE>_AAAA-MM.html : un seul fichier, sans
+réseau, avec une ligne par opération (n° de pièce BQ-AAMM-NNN, compte proposé
+du plan comptable, TVA, montant), les soldes contrôlés par rapport à Qonto, le
+détail GuestFlow des crédits SOLIO et un récapitulatif TVA / comptes.
+LES JUSTIFICATIFS NE SONT PLUS DANS LE ZIP : ils sont intégrés au HTML (PDF,
+images, texte ; HEIC et TIFF convertis en PNG sans perte, original
+téléchargeable) et « Tout télécharger » les en extrait dans un zip nommé par
+n° de pièce. Optimisation sans perte seulement (jpegtran s'il est installé,
+PNG), contrôlée pixel par pixel ; les PDF ne sont jamais modifiés.
+Avant le zip, l'outil vérifie que chaque justificatif téléchargé depuis Qonto
+est dans le HTML (nombre et SHA-256). Si le HTML ne peut pas être produit ou
+si la vérification échoue, la société passe en ROUGE avec la cause et le zip
+n'est ni produit ni copié (jamais de zip sans justificatifs).
+Pillow est nécessaire ; pillow_heif (facultatif) ajoute l'aperçu des HEIC.
 Sous la ligne SOLIO : « Encaissements : N rapprochés · M à vérifier »
 (les crédits « hors activité » comptent comme rapprochés).
 Le PDF est fait avec WeasyPrint ; sans lui, le CSV est produit et

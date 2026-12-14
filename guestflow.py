@@ -535,19 +535,21 @@ def _publish(society, text, **counters):
 
 
 def produce(society, year, month, directory, report, qonto_transactions, config=None,
-            http_get=None, pdf_renderer=None, now_ms=None):
+            http_get=None, pdf_renderer=None, now_ms=None, details=None):
     """
     Appelé par `processSociety` entre les justificatifs et le zip (mode complet seulement).
     `qonto_transactions` : fonction sans argument qui renvoie les transactions Qonto (contrôle croisé).
     Ne lève jamais : tout problème devient un avertissement du rapport, le zip est produit quand même.
-    Renvoie la liste des fichiers écrits.
+    Renvoie la liste des fichiers écrits. `details` (dict, optionnel) reçoit sous « credits » les crédits du mois
+    tels que GuestFlow les a rendus ({id de transaction Qonto: crédit du contrat v1}) : le relevé HTML (spec 011) les
+    réutilise sans second appel réseau.
     """
     config = config if config is not None else load_config(society)
     if not config:
         return []                      # société sans entrée `guestflow` : aucun appel
     try:
         return _produce(society, year, month, directory, report, qonto_transactions, config,
-                        http_get, pdf_renderer, now_ms)
+                        http_get, pdf_renderer, now_ms, details)
     except Exception as e:  # filet (R2/R3) : le zip doit sortir quoi qu'il arrive
         report.warning("Relevé des encaissements interrompu",
                        f"{_safe_error(e)} ; relevé des encaissements absent ou incomplet")
@@ -562,7 +564,8 @@ def _safe_error(error):
     return f"{type(error).__name__}: {error}"
 
 
-def _produce(society, year, month, directory, report, qonto_transactions, config, http_get, pdf_renderer, now_ms):
+def _produce(society, year, month, directory, report, qonto_transactions, config, http_get, pdf_renderer, now_ms,
+             details=None):
     name = getattr(society, "value", society).upper()
 
     if insecure_url(config["url"]):
@@ -598,6 +601,8 @@ def _produce(society, year, month, directory, report, qonto_transactions, config
         report.warning(problem)
 
     credits = merged_credits(data, absent)
+    if details is not None:
+        details["credits"] = {c["transactionId"]: c for c in data["credits"]}
     seen = set()
     for credit in credits:
         cause = to_check(credit)

@@ -14,6 +14,8 @@ import sources
 import decision
 import telecom
 import zoomalia
+import releve
+import hashlib
 from datetime import datetime, date
 from dateutil.relativedelta import relativedelta
 
@@ -29,6 +31,8 @@ class Qonto:
         Qonto.baseUrl = baseUrl
         Qonto.genericHeaders["Authorization"] = f'{extInfoAccess.getOrganisation(society)}:{extInfoAccess.getSecretKey(society)}'
         Qonto.tmpDir = tmpDir
+        # Spec 011 : les justificatifs sont écrits HORS du dossier zippé, ils entrent dans le relevé HTML.
+        Qonto.attachDir = releve.work_dir(tmpDir)
         Qonto.requestedDate = requestedDate
         Qonto.society = society
         # Tous les problèmes rencontrés sont accumulés ici pour être remontés à
@@ -40,6 +44,8 @@ class Qonto:
         # Fichiers déposés par l'utilisateur et joints à Qonto (spec 003) :
         # {id de transaction: [chemins]}, pour le garde-fou si Qonto est en retard.
         self.uploaded = {}
+        # Justificatifs écrits pendant ce traitement : {id de transaction: [{path, name, sha256}]}.
+        self.attachments = {}
 
     def run(self):
         print(">>>>> Get all transaction from Qonto")
@@ -135,11 +141,8 @@ class Qonto:
                     ref = str(ref).replace('/', '_')
                     label = str(label).replace('/', '_')
 
-                    transactionDate = datetime.strptime(date, "%Y-%m-%dT%H:%M:%S.%fZ")
-                    if (
-                        transactionDate.year == self.requestedDate.year
-                        and transactionDate.month == Qonto.requestedDate.month
-                    ):
+                    # Mois en heure de Paris, comme le relevé HTML (spec 011) : même transactions des deux côtés.
+                    if releve.month_of(transaction) == (self.requestedDate.year, Qonto.requestedDate.month):
                         # print("\t label: ", label, " | ref: ", ref, " | id: ", id)
                         inMonth += 1
                         attachmentNbr = 0
@@ -161,7 +164,8 @@ class Qonto:
 
                                 name = self.getFileName(label, id, date, attachmentNbr, extension, note)
 
-                                self.writeAttachmentFile(Qonto.tmpDir, name, attachmentFile)
+                                self.writeAttachmentFile(Qonto.attachDir, name, attachmentFile)
+                                self.recordAttachment(transaction, name, attachmentFile.content)
                                 attachmentNbr += 1
                                 downloaded += 1
                                 print("\t\t", "==> Successful downloaded:", name)
@@ -173,9 +177,11 @@ class Qonto:
                             for path in late:
                                 extension = os.path.splitext(path)[1].lstrip(".").lower() or "pdf"
                                 name = self.getFileName(label, id, date, attachmentNbr, extension, note)
-                                if not os.path.exists(Qonto.tmpDir):
-                                    os.mkdir(Qonto.tmpDir)
-                                shutil.copyfile(path, os.path.join(Qonto.tmpDir, name))
+                                if not os.path.exists(Qonto.attachDir):
+                                    os.mkdir(Qonto.attachDir)
+                                shutil.copyfile(path, os.path.join(Qonto.attachDir, name))
+                                with open(path, "rb") as copied:
+                                    self.recordAttachment(transaction, name, copied.read())
                                 attachmentNbr += 1
                                 downloaded += 1
                                 print("\t\t", "==> Copied from the uploaded file (not yet on Qonto):", name)
@@ -210,6 +216,12 @@ class Qonto:
                 "Aucune transaction récupérée depuis Qonto",
                 f"période {Qonto.requestedDate.strftime('%m/%Y')}",
             )
+
+    def recordAttachment(self, transaction, name, content):
+        """Retient le fichier écrit (chemin, nom, SHA-256 des octets d'origine) pour le relevé HTML et sa vérification."""
+        self.attachments.setdefault(transaction.get("id"), []).append({
+            "path": os.path.join(Qonto.attachDir, name), "name": name,
+            "sha256": hashlib.sha256(content).hexdigest()})
 
     def getTransaction(self):
         transactionsUrl = Qonto.baseUrl + "transactions/"
@@ -252,9 +264,8 @@ class Qonto:
         if transactions:
             for transaction in transactions:
                 amount = transaction["amount"]
-                date = transaction["emitted_at"]
-                timestamp_date = datetime.strptime(date[:10], "%Y-%m-%d").date()
-                if amount > 0.06 and ((timestamp_date.year, timestamp_date.month) == (Qonto.requestedDate.year, Qonto.requestedDate.month)):
+                # Même découpage du mois que le relevé HTML et les autres sources (heure de Paris, date de valeur).
+                if amount > 0.06 and sources.transaction_month(transaction) == (Qonto.requestedDate.year, Qonto.requestedDate.month):
                     label = transaction["label"]
                     transactionId = transaction["id"]
                     if not transaction["attachment_ids"] and label in Qonto.listManageable:

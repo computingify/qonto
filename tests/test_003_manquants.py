@@ -373,7 +373,7 @@ class Zip(WithUploads):
         with mock.patch.object(client, "getTransactionAttachment", return_value=("http://x", "pdf")), \
                 mock.patch("requests.get", return_value=response), mock.patch("sys.stdout", io.StringIO()):
             client.receiveTransactionAttachment()
-        names = sorted(os.listdir(os.path.join(self.work, "zip")))
+        names = sorted(os.listdir(os.path.join(self.work, "zip_justificatifs")))
         self.assertEqual(len(names), 3)
         self.assertEqual(len(set(names)), 3)
 
@@ -383,7 +383,7 @@ class Zip(WithUploads):
         client.uploaded = {"t1": [first, second]}
         with mock.patch("sys.stdout", io.StringIO()):
             client.receiveTransactionAttachment()
-        names = sorted(os.listdir(os.path.join(self.work, "zip")))
+        names = sorted(os.listdir(os.path.join(self.work, "zip_justificatifs")))
         self.assertEqual(len(names), 2)
         self.assertTrue(names[0].endswith(".pdf") or names[1].endswith(".pdf"))
         self.assertTrue(any(n.endswith(".png") for n in names))
@@ -404,7 +404,7 @@ class Zip(WithUploads):
         self.assertEqual(client.uploaded, {"t1": [invoice]})
         with mock.patch("sys.stdout", io.StringIO()):
             client.receiveTransactionAttachment()
-        self.assertEqual(len(os.listdir(os.path.join(self.work, "zip"))), 1)
+        self.assertEqual(len(os.listdir(os.path.join(self.work, "zip_justificatifs"))), 1)
         self.assertFalse(any("ajouter à la main" in w for w in client.report.warnings))
 
     def test_fichier_deja_visible_sur_qonto_pas_de_copie_locale_ni_warning(self):
@@ -414,7 +414,7 @@ class Zip(WithUploads):
                 mock.patch.object(client, "attachmentNames", return_value=["a.pdf"]), \
                 mock.patch("requests.get", return_value=mock.Mock(content=PDF)), mock.patch("sys.stdout", io.StringIO()):
             client.receiveTransactionAttachment()
-        self.assertEqual(len(os.listdir(os.path.join(self.work, "zip"))), 1)
+        self.assertEqual(len(os.listdir(os.path.join(self.work, "zip_justificatifs"))), 1)
         self.assertEqual(client.report.warnings, [])
 
     def test_qonto_ne_montre_quune_partie_le_reste_est_copie_a_la_suite(self):
@@ -424,7 +424,7 @@ class Zip(WithUploads):
                 mock.patch.object(client, "attachmentNames", return_value=["facture_trouvee.pdf", "a.pdf"]), \
                 mock.patch("requests.get", return_value=mock.Mock(content=PDF)), mock.patch("sys.stdout", io.StringIO()):
             client.receiveTransactionAttachment()
-        names = sorted(os.listdir(os.path.join(self.work, "zip")))
+        names = sorted(os.listdir(os.path.join(self.work, "zip_justificatifs")))
         self.assertEqual(len(names), 2)                 # 1 venu de Qonto + b.pdf copié, sans écrasement
         self.assertTrue(any("pas encore visible sur Qonto" in w for w in client.report.warnings))
 
