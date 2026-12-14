@@ -264,9 +264,8 @@ class Qonto:
         if transactions:
             for transaction in transactions:
                 amount = transaction["amount"]
-                date = transaction["emitted_at"]
-                timestamp_date = datetime.strptime(date[:10], "%Y-%m-%d").date()
-                if amount > 0.06 and ((timestamp_date.year, timestamp_date.month) == (Qonto.requestedDate.year, Qonto.requestedDate.month)):
+                # Même découpage du mois que le relevé HTML et les autres sources (heure de Paris, date de valeur).
+                if amount > 0.06 and sources.transaction_month(transaction) == (Qonto.requestedDate.year, Qonto.requestedDate.month):
                     label = transaction["label"]
                     transactionId = transaction["id"]
                     if not transaction["attachment_ids"] and label in Qonto.listManageable:

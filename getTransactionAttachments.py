@@ -200,12 +200,18 @@ def attachAfter(argv):
     return 0 if not failed else 1
 
 
+# La lecture se fait par date d'émission, le mois par date de valeur : une carte autorisée longtemps avant son
+# règlement (hôtel, location, capture différée) doit encore être lue. 60 jours couvrent ces délais, et le solde
+# d'ouverture se lit sur l'opération précédente.
+WINDOW_BEFORE_DAYS = 60
+
+
 def qontoMonthWindow(month, now=None):
-    """Fenêtre (since, until) du mois avec une semaine de marge de chaque côté. La fin est bornée à
+    """Fenêtre (since, until) du mois : 60 jours de marge avant, une semaine après. La fin est bornée à
     l'instant présent : Qonto refuse (400) un `emitted_at_to` dans le futur, ce qui arrive quand on
     génère le mois entre le 1er et le 7 du mois suivant."""
     first = month.replace(day=1)
-    since = (first - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00.000Z")
+    since = (first - timedelta(days=WINDOW_BEFORE_DAYS)).strftime("%Y-%m-%dT00:00:00.000Z")
     end = datetime(first.year, first.month, first.day, tzinfo=timezone.utc) + relativedelta(months=1) + timedelta(days=7)
     now = now or datetime.now(timezone.utc)
     until = min(end, now).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -290,7 +296,9 @@ def processSociety(society, lastMonth, interactive):
         if user_input == 'y':
             print("Printing...")
             print(f"dirName = {dirName}")
-            printElement.process(workDir if os.path.isdir(workDir) else dirName)
+            for folder in (dirName, workDir):      # relevés puis justificatifs, comme avant la spec 011
+                if os.path.isdir(folder):
+                    printElement.process(folder)
 
     if not os.path.isdir(dirName) and not os.path.isdir(workDir):
         report.error(

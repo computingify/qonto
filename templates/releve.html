@@ -137,7 +137,7 @@ svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-widt
 .v-body { flex: 1; overflow: auto; background: var(--fill-2); padding: 18px; display: flex; justify-content: center; align-items: flex-start; overscroll-behavior: contain; }
 .v-body.fill { padding: 0; align-items: stretch; }
 .v-body iframe { flex: 1; width: 100%; border: 0; background: #fff; }
-.v-body img { max-width: 100%; height: auto; border-radius: 3px; box-shadow: 0 8px 24px -8px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.06); }
+.v-body img { max-width: 100%; height: auto; border-radius: 5px; box-shadow: 0 8px 24px -8px rgba(0,0,0,.25), 0 0 0 1px rgba(0,0,0,.06); }
 .v-body pre { margin: 0; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; background: var(--cell); padding: 12px; border-radius: 8px; box-shadow: 0 0 0 1px var(--sep); }
 .v-missing { margin: auto; text-align: center; color: var(--label-2); max-width: 32ch; }
 .v-missing .big { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 50%; background: var(--red-fill); color: var(--red); display: grid; place-items: center; }
@@ -187,8 +187,8 @@ kbd { font-family: inherit; font-size: 11px; background: var(--fill); border-rad
   </div>
 
   <div class="work" id="work">
-    <div class="table" role="table" aria-label="Opérations du mois">
-      <div class="row headr" role="row"><span>Date</span><span>Opération</span><span class="c-imp">Compte proposé</span><span class="c-vat">TVA</span><span style="text-align:right">Montant</span><span></span></div>
+    <div class="table" role="region" aria-label="Opérations du mois">
+      <div class="row headr"><span>Date</span><span>Opération</span><span class="c-imp">Compte proposé</span><span class="c-vat">TVA</span><span style="text-align:right">Montant</span><span></span></div>
       <div id="rows"></div>
     </div>
     <aside class="viewer" id="viewer" aria-label="Justificatif" aria-hidden="true">
@@ -355,7 +355,7 @@ kbd { font-family: inherit; font-size: 11px; background: var(--fill); border-rad
       : '<span class="nodoc" title="Sans justificatif" aria-label="Sans justificatif">' + ICON.none + '</span>';
     var gf = o.gf ? '<div class="sub-gf"><table>' + o.gf.map(function (g) { return '<tr><td><b>' + esc(g[0]) + '</b> · ' + esc(g[1]) + '</td><td>' + eur(g[2]) + '</td></tr>'; }).join("") + '</table></div>' : "";
     var sub = esc(o.s) + (o.gf ? ' · <span class="qmark">détail ' + ICON.chev + '</span>' : '') + (o.q.trim() ? ' · <span class="qmark">question notée</span>' : '');
-    return '<div class="row' + (state.sel === o.id ? ' sel' : '') + (o.expanded ? ' expanded' : '') + (o.asking ? ' asking' : '') + '" role="row" data-id="' + o.id + '" tabindex="0">' +
+    return '<div class="row' + (state.sel === o.id ? ' sel' : '') + (o.expanded ? ' expanded' : '') + (o.asking ? ' asking' : '') + '" data-id="' + o.id + '" tabindex="0">' +
       '<span class="c-date">' + esc(o.d) + '<small>' + esc(o.piece.slice(8)) + '</small></span>' +
       '<div class="c-op"><div class="t">' + esc(o.t) + '</div><div class="s">' + sub + '</div></div>' +
       '<div class="c-imp">' + imp + '</div>' +
@@ -458,7 +458,8 @@ kbd { font-family: inherit; font-size: 11px; background: var(--fill); border-rad
   $("rows").addEventListener("input", function (e) { var t = e.target.closest("textarea"); if (!t) return; OPS[+t.dataset.q].q = t.value; updateCopyQ(); });
   $("rows").addEventListener("keydown", function (e) {
     if (e.target.closest("textarea")) { if (e.key === "Escape") { e.target.closest(".row").focus(); } return; }
-    if (e.key === "Enter" || e.key === " ") { var r = e.target.closest(".row"); if (r) { e.preventDefault(); select(+r.dataset.id); } }
+    if (e.target.closest("button, a")) return;   // un bouton de la ligne garde son propre Entrée / Espace
+    if (e.key === "Enter" || e.key === " ") { var r = e.target.closest(".row"); if (r) { e.preventDefault(); var o = OPS[+r.dataset.id]; if (o.gf) o.expanded = !o.expanded; select(o.id); } }
   });
   document.addEventListener("keydown", function (e) {
     if (e.target.closest && e.target.closest("textarea, input")) return;

@@ -409,3 +409,84 @@ class Zip(unittest.TestCase):
         client = mock.MagicMock(attachments={}, leftIds={})
         self.assertFalse(gta.produceReleve(gta.Society.ADN_DEV, NOV, self.work, client, report, boom, {}))
         self.assertIn("lecture des transactions Qonto impossible", report.errors[0])
+
+
+class GardeFousRelecture(Work):
+    """Défauts trouvés à la relecture du 14/12/2026 : aucun justificatif ne doit manquer en silence, aucune image
+    ne doit être dégradée."""
+
+    def test_justificatif_sur_qonto_non_recupere_bloque_le_releve(self):
+        transactions = month()
+        transactions[1]["attachment_ids"] = ["att-1", "att-2"]
+        attachments = {"tx1": [record(self.dir, "a.pdf", PDF)]}     # le second a échoué au téléchargement
+        with self.assertRaises(releve.ReleveError) as raised:
+            self.produce(transactions, attachments)
+        self.assertIn("non récupéré", str(raised.exception))
+        self.assertIn("2 justificatif(s) sur Qonto, 1 récupéré(s)", str(raised.exception))
+
+    def test_tous_recuperes_le_releve_sort(self):
+        transactions = month()
+        transactions[1]["attachment_ids"] = ["att-1"]
+        self.produce(transactions, {"tx1": [record(self.dir, "a.pdf", PDF)]})
+
+    def test_operation_en_double_dans_la_pagination_affichee_une_fois(self):
+        transactions = month()
+        transactions.append(dict(transactions[2]))
+        ops = page_data(self.produce(transactions))["ops"]
+        self.assertEqual(len(ops), 3)
+
+    def test_solde_d_ouverture_a_horodatage_egal(self):
+        same = "2026-10-31T10:00:00.000Z"
+        first = tx(10, "debit", 1000, "A", 1, 99000, emitted_at=same, settled_at=same)
+        last = tx(11, "debit", 500, "B", 1, 98500, emitted_at=same, settled_at=same)
+        self.assertEqual(releve.closing_balance([last, first]), 98500)
+        self.assertEqual(releve.closing_balance([first, last]), 98500)
+
+    def test_png_16_bits_jamais_reecrit(self):
+        image = Image.new("I;16", (32, 32))
+        for x in range(32):
+            image.putpixel((x, x), 60000)
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG")
+        data = buffer.getvalue()
+        self.assertEqual(releve.png_header(data)[2], 16)
+        self.assertEqual(releve.optimize_png(data), data)
+
+    def test_png_avec_gamma_jamais_reecrit(self):
+        data = image_bytes("PNG")
+        # Bloc gAMA inséré après l'IHDR : il agit sur le rendu, Pillow ne le réécrirait pas.
+        import struct
+        import zlib
+        body = b"gAMA" + struct.pack(">I", 45455)
+        chunk = struct.pack(">I", 4) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+        with_gamma = data[:33] + chunk + data[33:]
+        self.assertEqual(releve.optimize_png(with_gamma), with_gamma)
+
+    def test_jpeg_avec_image_secondaire_mpf_jamais_reecrit(self):
+        data = image_bytes("JPEG", quality=90)
+        mpf = data[:2] + b"\xff\xe2\x00\x08MPF\x00\x00\x00" + data[2:]
+        self.assertEqual(releve.optimize_jpeg(mpf), mpf)
+
+    def test_jpegtran_qui_jette_beaucoup_refuse(self):
+        data = image_bytes("JPEG", quality=90) + b"\x00" * 50000      # données après l'image, jetées par jpegtran
+        done = mock.Mock(returncode=0, stdout=image_bytes("JPEG", quality=90))
+        with mock.patch("shutil.which", return_value="/usr/bin/jpegtran"), \
+                mock.patch("subprocess.run", return_value=done):
+            self.assertEqual(releve.optimize_jpeg(data), data)
+
+    def test_tiff_multipage_pas_converti(self):
+        pages = [Image.new("RGB", (16, 16), (i * 80, 0, 0)) for i in range(3)]
+        buffer = io.BytesIO()
+        pages[0].save(buffer, "TIFF", save_all=True, append_images=pages[1:])
+        self.assertIsNone(releve.convert_to_png(buffer.getvalue()))
+
+
+class MoisEnHeureDeParis(unittest.TestCase):
+    def test_tout_l_outil_decoupe_le_mois_pareil(self):
+        import sources
+        late = {"settled_at": "2026-11-30T23:30:00.000Z", "emitted_at": "2026-11-30T23:30:00.000Z"}
+        self.assertEqual(sources.transaction_month(late), (2026, 12))
+        self.assertEqual(releve.month_of(late), (2026, 12))
+        early = {"settled_at": "2026-11-01T00:30:00.000Z"}
+        self.assertEqual(sources.transaction_month(early), (2026, 11))
+        self.assertEqual(sources.transaction_month({"settled_at": "2026-11-05"}), (2026, 11))

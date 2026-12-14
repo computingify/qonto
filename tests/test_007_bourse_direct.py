@@ -419,6 +419,8 @@ class Etape(Base):
     def process(self, society, calls, downloads=None, real_step=False):
         class Fake:
             report = status.Report(society)
+            attachments = {}     # spec 011 : aucun justificatif, le relevé HTML doit sortir sans erreur
+            leftIds = {}
 
             def downloadStatement(self, directory):
                 calls.append("qonto")
@@ -433,7 +435,8 @@ class Etape(Base):
         cwd = os.getcwd()
         os.chdir(self.tmp)
         self.addCleanup(os.chdir, cwd)
-        patches = [mock.patch.object(gta, "buildQonto", return_value=Fake()), mock.patch("sys.stdout", io.StringIO())]
+        patches = [mock.patch.object(gta, "buildQonto", return_value=Fake()), mock.patch("sys.stdout", io.StringIO()),
+                   mock.patch.object(gta, "qontoMonthTransactions", return_value=[])]
         if not real_step:
             patches.append(mock.patch.object(gta.boursedirect, "download_statements", side_effect=step))
         if downloads:
@@ -447,6 +450,12 @@ class Etape(Base):
         calls = []
         self.process(gta.Society.ADN_GROUP, calls)
         self.assertEqual(calls[:2], ["bourse", "qonto"])
+
+    def test_le_releve_html_sort_sans_erreur(self):
+        # Garde-fou : sans ce point, ces tests passaient par le chemin d'échec du relevé sans le voir.
+        for society in (gta.Society.ADN_GROUP, gta.Society.ADN_DEV):
+            report = self.process(society, [])
+            self.assertFalse([e for e in report.errors if "Relevé HTML" in str(e)], report.errors)
 
     def test_adn_dev_et_solio_jamais_appelee(self):
         for society in (gta.Society.ADN_DEV, gta.Society.SOLIO):

@@ -316,6 +316,46 @@ def _balance(transaction):
     return cents_of(transaction, "settled_balance")
 
 
+def unique_transactions(transactions):
+    """Une transaction par id, dans l'ordre d'arrivée : la pagination Qonto peut renvoyer deux fois la même quand
+    une opération arrive pendant la lecture."""
+    seen, result = set(), []
+    for transaction in transactions:
+        key = transaction.get("id") or transaction.get("transaction_id") or id(transaction)
+        if key not in seen:
+            seen.add(key)
+            result.append(transaction)
+    return result
+
+
+def closing_balance(transactions):
+    """Solde après la dernière opération. À horodatage égal, la dernière est celle dont le solde n'est le solde de
+    départ d'aucune autre du même instant (solde après − montant)."""
+    if not transactions:
+        return None
+    stamp = lambda t: str(t.get("settled_at") or t.get("emitted_at") or "")
+    last = max(stamp(t) for t in transactions)
+    group = [t for t in transactions if stamp(t) == last]
+    starts = {_balance(t) - signed_cents(t) for t in group}
+    finals = [t for t in group if _balance(t) not in starts] or group
+    return _balance(finals[0])
+
+
+def missing_downloads(transactions, attachments, year, month):
+    """Opérations du mois qui ont plus de justificatifs sur Qonto (`attachment_ids`) que de fichiers récupérés :
+    un téléchargement a échoué. Le zip ne contenant plus les fichiers, ce trou serait invisible pour la comptable."""
+    problems = []
+    for t in unique_transactions(transactions):
+        if month_of(t) != (year, month):
+            continue
+        expected = len(t.get("attachment_ids") or [])
+        got = len((attachments or {}).get(t.get("id")) or [])
+        if got < expected:
+            problems.append(f"{day(paris(t.get('settled_at') or t.get('emitted_at')))} {t.get('label') or ''} "
+                            f"{euros(signed_cents(t))} : {expected} justificatif(s) sur Qonto, {got} récupéré(s)")
+    return problems
+
+
 def build_model(society, year, month, transactions, attachments=None, left_ids=None, gf_credits=None,
                 iban="", other_ibans=(), other_names=(), now=None, docs=None):
     """
@@ -327,10 +367,10 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
     attachments = attachments or {}
     left_ids = left_ids or {}
     name = getattr(society, "value", society)
+    transactions = unique_transactions(transactions)
     month_ops = [t for t in transactions if month_of(t) == (year, month)]
-    before = sorted((t for t in transactions if (month_of(t) or (9999, 0)) < (year, month) and _balance(t) is not None),
-                    key=lambda t: str(t.get("settled_at") or t.get("emitted_at") or ""))
-    opening = _balance(before[-1]) if before else None
+    before = [t for t in transactions if (month_of(t) or (9999, 0)) < (year, month) and _balance(t) is not None]
+    opening = closing_balance(before)
     ordered = order_ties(month_ops, opening)
     if opening is None and ordered and _balance(ordered[0]) is not None:
         opening = _balance(ordered[0]) - signed_cents(ordered[0])
@@ -499,6 +539,9 @@ def _same_image(first, second, orientation=True):
         return False
 
 
+JPEG_MIN_RATIO = 0.8
+
+
 def optimize_jpeg(data):
     """jpegtran sans perte, EXIF conservé. Renvoie les octets d'origine si l'outil manque, échoue, n'allège pas
     ou change le moindre pixel."""
@@ -510,13 +553,52 @@ def optimize_jpeg(data):
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
     except (OSError, subprocess.SubprocessError):
         return data
-    return accept_if_lossless(data, done.stdout) if done.returncode == 0 else data
+    if done.returncode != 0:
+        return data
+    if b"MPF\x00" in data[:65536] or len(done.stdout) < len(data) * JPEG_MIN_RATIO:
+        # Une image secondaire après la première (MPF, photo animée) est retirée par jpegtran : le gain sans perte
+        # attendu est de quelques %, une baisse plus forte trahit des données jetées.
+        return data
+    return accept_if_lossless(data, done.stdout)
+
+
+PNG_SAFE_CHUNKS = {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"pHYs", b"tEXt", b"zTXt", b"iTXt", b"tIME"}
+
+
+def png_chunks(data):
+    """[(type, contenu)] des blocs d'un PNG, ou None s'il est illisible."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    chunks, pos = [], 8
+    while pos + 8 <= len(data):
+        length = int.from_bytes(data[pos:pos + 4], "big")
+        kind = data[pos + 4:pos + 8]
+        chunks.append((kind, data[pos + 8:pos + 8 + length]))
+        pos += 12 + length
+        if kind == b"IEND":
+            break
+    return chunks
+
+
+def png_header(data):
+    """(largeur, hauteur, profondeur, type de couleur) lus dans l'IHDR, ou None."""
+    chunks = png_chunks(data)
+    if not chunks or chunks[0][0] != b"IHDR" or len(chunks[0][1]) < 10:
+        return None
+    ihdr = chunks[0][1]
+    return ihdr[0:4], ihdr[4:8], ihdr[8], ihdr[9]
 
 
 def optimize_png(data):
-    """Ré-enregistrement Pillow `optimize=True`, gardé seulement s'il est plus léger et identique."""
+    """Ré-enregistrement Pillow `optimize=True`, gardé seulement s'il est plus léger et identique. Jamais tenté sur
+    un PNG 16 bits (Pillow le réécrirait en 8 bits) ni sur un PNG porteur d'un bloc qui agit sur le rendu (gAMA,
+    cHRM, sRGB, iCCP, sBIT, animation…) : ces blocs disparaîtraient alors que les pixels décodés sont identiques."""
     Image = _pillow()
     if Image is None:
+        return data
+    chunks = png_chunks(data)
+    header = png_header(data)
+    if not chunks or not header or header[2] == 16 or any(kind not in PNG_SAFE_CHUNKS for kind, _ in chunks):
         return data
     try:
         with Image.open(io.BytesIO(data)) as image:
@@ -530,7 +612,10 @@ def optimize_png(data):
             image.save(buffer, "PNG", **options)
     except Exception:
         return data
-    return accept_if_lossless(data, buffer.getvalue())
+    candidate = buffer.getvalue()
+    if png_header(candidate) != header:
+        return data
+    return accept_if_lossless(data, candidate)
 
 
 def accept_if_lossless(original, candidate):
@@ -550,6 +635,13 @@ def convert_to_png(data):
     try:
         from PIL import ImageOps
         with Image.open(io.BytesIO(data)) as image:
+            if getattr(image, "n_frames", 1) > 1:
+                return None          # multipage : un PNG n'en montrerait que la première page
+            bits = image.tag_v2.get(258) if hasattr(image, "tag_v2") else None
+            if bits is not None and max(bits if isinstance(bits, tuple) else (bits,)) > 8 and image.mode != "I;16":
+                return None          # TIFF 16 bits décodé en 8 bits par Pillow : perte
+            if (image.info.get("bit_depth") or 8) > 8:
+                return None          # HEIC 10/12 bits : idem
             image.load()
             source = ImageOps.exif_transpose(image) or image
             if source.mode not in ("1", "L", "LA", "P", "RGB", "RGBA", "I;16"):
@@ -714,6 +806,10 @@ def produce(society, year, month, directory, transactions, attachments, left_ids
     produit ou si la vérification échoue : dans ce cas rien n'est écrit.
     """
     read = read or _read
+    missing = missing_downloads(transactions, attachments, year, month)
+    if missing:
+        raise ReleveError("justificatif non récupéré depuis Qonto : " + " ; ".join(missing[:5])
+                          + (" …" if len(missing) > 5 else ""))
     bundle = Bundle()
     cache = {}
 
