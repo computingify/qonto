@@ -1,7 +1,7 @@
 # Spec 011 — Relevé du mois et journal de banque pour la comptable
 
-Statut : **arbitrages 1 à 3 tranchés le 14/12/2026, arbitrage 4 en attente**
-(voir `resume.html`).
+Statut : **arbitrages tranchés le 14/12/2026** (voir `resume.html`). La v1 livre
+F1. F2 attend le FEC des trois sociétés, demandé à la comptable.
 L'imputation par compte attend le FEC des trois sociétés, demandé à la comptable.
 
 ## Constat
@@ -152,7 +152,24 @@ Tranchés le 14/12/2026 :
 3. **Relevé d'abord**, puis l'imputation affinée et le CSV après le FEC. Sur
    demande d'Adrien, le relevé montre dès la v1 un n° de compte, tiré du PCG.
 
-En attente :
-4. Justificatifs dans le zip : **uniquement dans le HTML** (recommandé, zip du
-   même poids qu'aujourd'hui), ou dans le HTML et en fichiers dans le zip
-   (zip deux fois plus lourd).
+4. Justificatifs **uniquement dans le relevé HTML**, avec « Télécharger » et
+   « Tout télécharger ». Les fichiers de justificatifs ne sont plus mis dans
+   le zip.
+
+### Conséquences de l'arbitrage 4
+
+- Le zip du mois contient : le relevé Qonto en PDF, `Releve_<SOCIETE>_AAAA-MM.html`,
+  les relevés Bourse Direct (ADN-Group), le PDF et le CSV des encaissements
+  (SOLIO, spec 010), puis `BQ_<SOCIETE>_AAAA-MM.csv` quand F2 sera livrée.
+- Le relevé HTML porte désormais les justificatifs à lui seul. S'il ne peut
+  pas être produit, la société passe en **rouge** : le zip n'est pas copié,
+  et la cause est affichée. On ne se rabat jamais sur un zip sans
+  justificatifs.
+- Avant de copier le zip, l'outil vérifie que chaque justificatif téléchargé
+  depuis Qonto est bien dans le HTML (nombre de fichiers et empreinte SHA-256
+  des octets d'origine). Au moindre écart, la société passe en rouge.
+- « Télécharger » rend le PDF à l'octet près. Une image rendue a les mêmes
+  pixels que l'originale, mais elle a pu être optimisée sans perte. Le nom du
+  fichier reprend le n° de pièce.
+- « Joindre les justificatifs » ne change pas : rien n'est produit hors de
+  Qonto.
