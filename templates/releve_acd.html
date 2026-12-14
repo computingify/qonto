@@ -82,8 +82,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
 .acd-g tbody tr { cursor: pointer; transition: background-color .15s var(--ease); }
 .acd-g tbody tr:hover td { background: var(--fill-2); }
 .acd-g tbody tr:hover td.rel { background: var(--fill); }
-.acd-g tbody tr[aria-selected="true"] td { background: var(--accent-fill); }
-.acd-g tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.acd-g tbody tr[aria-current="true"] td { background: var(--accent-fill); }
+.acd-g tbody tr[aria-current="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .acd-g tbody tr:focus { outline: none; }
 .acd-g tbody tr:focus-visible td { background: var(--accent-fill); }
 .acd-g .st { width: 34px; padding-right: 0; }
@@ -97,6 +97,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
 .si.inl { display: inline-block; vertical-align: -3px; margin-right: 4px; }
 .acd-tot td { font-weight: 600; border-bottom: 0; height: 42px; }
 .acd-tot td.lbl { color: var(--label-2); font-weight: 500; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .acd-empty { padding: 26px 20px; text-align: center; color: var(--label-2); }
 .acd-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 24px; padding: 14px 20px 16px; border-top: 1px solid var(--sep); background: var(--fill-2); }
 .acd-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12.5px; color: var(--label-2); }
@@ -177,7 +178,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
     </div>
     <div class="acd-gw">
       <table class="acd-g" aria-label="Lignes du relevé">
-        <thead><tr><th class="st"><span class="sr" hidden>État</span></th><th>Date</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="n">Dépense</th><th class="n">Recette</th><th class="n rel">Relevé</th><th class="pj" title="Justificatif">PJ</th><th>Complément</th></tr></thead>
+        <thead><tr><th class="st"><span class="sr">État</span></th><th>Date</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="n">Dépense</th><th class="n">Recette</th><th class="n rel">Relevé</th><th class="pj" title="Justificatif">PJ</th><th>Complément</th></tr></thead>
         <tbody id="rows"></tbody>
         <tfoot><tr class="acd-tot"><td></td><td colspan="4" class="lbl">Total du mois</td><td class="n" id="totD"></td><td class="n" id="totC"></td><td class="n rel"></td><td></td><td></td></tr></tfoot>
       </table>
@@ -194,7 +195,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
       </div>
       <div class="acd-sol" id="sol"></div>
     </div>
-    <div class="acd-sub" id="sub-detail" aria-live="polite"></div>
+    <div class="acd-sub" id="sub-detail"></div>
+    <div class="sr" id="live" role="status" aria-live="polite"></div>
     <div class="acd-status" id="status"></div>
   </div>
 </main>
@@ -310,10 +312,11 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
   function visible(o) { return st.show[o.st]; }
   function compteCell(o) { var m = o.acct.match(/^\d{3} · (.+)$/); return m ? m[1] : o.acct; }
   function renderRows() {
+    var tabStop = st.sel !== null && visible(OPS[st.sel]) ? st.sel : OPS.findIndex(visible);
     $("rows").innerHTML = OPS.map(function (o, i) {
       var mk = o.st === "verif" ? ' <span class="mk v">(à vérifier)</span>' : o.st === "new" ? ' <span class="mk nw">(nouveau compte)</span>' : "";
       var sel = i === st.sel;
-      return '<tr tabindex="' + (sel ? 0 : -1) + '" data-i="' + i + '" aria-selected="' + sel + '"' + (visible(o) ? "" : ' class="hide"') + ">" +
+      return '<tr tabindex="' + (i === tabStop ? 0 : -1) + '" data-i="' + i + '"' + (sel ? ' aria-current="true"' : "") + (visible(o) ? "" : ' class="hide"') + ">" +
         '<td class="st" title="' + esc(LABEL[o.st]) + '">' + ICON[o.st] + "</td>" +
         '<td class="dt">' + esc(o.d) + '</td><td class="pc">' + esc(o.piece) + '</td><td class="cpt">' + esc(compteCell(o)) + "</td>" +
         '<td class="lb"><b style="font-weight:600">' + esc(o.t) + "</b>" + mk + (o.q.trim() ? ' <span class="mk nw">question notée</span>' : "") + "</td>" +
@@ -333,7 +336,11 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
   }
   function renderDetail() {
     var box = $("sub-detail");
-    if (st.sel === null) { box.innerHTML = ""; return; }
+    if (st.sel === null) {
+      box.innerHTML = OPS.length && !OPS.some(visible) ? '<div class="acd-empty">Aucune ligne affichée : coche un état dans les filtres pour les voir.</div>' : "";
+      $("live").textContent = box.textContent;
+      return;
+    }
     var o = OPS[st.sel], ents = o.ent || [];
     var html = '<div class="acd-subt"><b>Écritures générées</b><span>' + esc(o.t) + " · " + esc(o.dv) + '</span><span class="r">' + ents.length + (ents.length > 1 ? " pièces, lettrées entre elles" : " pièce") + "</span></div>";
     var head = { sure: "Sûr", verif: "À vérifier", "new": "Nouveau compte" }[o.st];
@@ -360,9 +367,10 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
     }
     if (st.asking) html += '<div class="acd-q"><textarea id="qtext" placeholder="Ta question sur cette opération…" aria-label="Question sur cette opération">' + esc(o.q) + "</textarea></div>";
     box.innerHTML = html;
+    $("live").textContent = "Ligne choisie : " + o.t + ", " + head + ", " + ents.length + (ents.length > 1 ? " écritures" : " écriture");
     $("dl").setAttribute("aria-disabled", String(!o.files.length));
     $("ask").setAttribute("aria-pressed", String(st.asking));
-    if (st.asking) { var t = $("qtext"); t.addEventListener("input", function () { o.q = t.value; updateCopyQ(); }); }
+    if (st.asking) { var t = $("qtext"); t.addEventListener("input", function () { o.q = t.value; renderRows(); updateCopyQ(); }); }
   }
   function updateCopyQ() {
     var nq = OPS.filter(function (o) { return o.q.trim(); }).length;
@@ -371,7 +379,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
   }
   function select(i, focus) {
     st.sel = i;
-    $("rows").querySelectorAll("tr[data-i]").forEach(function (r) { var on = +r.dataset.i === i; r.setAttribute("aria-selected", String(on)); r.tabIndex = on ? 0 : -1; if (on && focus) r.focus(); });
+    $("rows").querySelectorAll("tr[data-i]").forEach(function (r) { var on = +r.dataset.i === i; if (on) r.setAttribute("aria-current", "true"); else r.removeAttribute("aria-current"); r.tabIndex = on ? 0 : -1; if (on && focus) r.focus(); });
     renderDetail();
   }
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove("on"); }, 2400); }
@@ -394,7 +402,10 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
   $("pills").addEventListener("change", function (e) {
     var c = e.target.closest("input"); if (!c) return;
     st.show[c.dataset.st] = c.checked; renderRows();
-    if (st.sel === null || !visible(OPS[st.sel])) { var f = OPS.findIndex(visible); if (f >= 0) select(f); }
+    if (st.sel === null || !visible(OPS[st.sel])) {
+      var f = OPS.findIndex(visible);
+      if (f >= 0) select(f); else { st.sel = null; st.asking = false; renderRows(); renderDetail(); }
+    }
   });
   $("sub-detail").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b || st.sel === null) return;

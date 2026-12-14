@@ -723,3 +723,11 @@ def test_produce_releve_reports_a_planner_failure_but_still_succeeds(tmp_path, m
                            lambda: [tx(1, "debit", 100, "Google", when="2027-01-05")], {}, planner)
     assert ok and any("FEC non produit" in e for e in report.errors)
     assert gta.writeFec(gta.Society.SOLIO, planner, str(tmp_path / "m"), report) is None
+
+
+def test_acd_template_accessibility_markers():
+    text = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "releve_acd.html"),
+                encoding="utf-8").read()
+    assert 'class="sr">État' in text and 'class="sr" hidden' not in text
+    assert "aria-selected" not in text and 'aria-current' in text
+    assert 'id="sub-detail" aria-live' not in text and 'id="live"' in text
