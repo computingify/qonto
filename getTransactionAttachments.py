@@ -229,7 +229,7 @@ def qontoMonthTransactions(qontoClient, month, society):
 
 def prepareFec(society, lastMonth, qontoClient, report, monthTransactions, guestflowDetails):
     """Spec 011, F2 : prépare l'imputation d'après les FEC du cabinet (`fec/<société>/`). Renvoie un `fec.Planner`, ou
-    None quand F2 ne s'applique pas (avant janvier 2027, mois déjà exporté, aucun FEC, SIREN absent) : le relevé garde
+    None quand F2 ne s'applique pas (avant décembre 2026, mois déjà exporté, aucun FEC, SIREN absent) : le relevé garde
     alors son compte du plan comptable et aucun FEC n'est produit. Ne lève jamais."""
     year, month = lastMonth.year, lastMonth.month
     if not fec.active(year, month):
