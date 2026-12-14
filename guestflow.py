@@ -40,6 +40,7 @@ except Exception:  # pragma: no cover - Python < 3.9 ou base de fuseaux absente
 CONTRACT_VERSION = 1
 TIMEOUT_SECONDS = 30
 RECEIPTS_PATH = "/connector/accounting/v1/receipts"
+SALES_PATH = "/connector/accounting/v1/sales"      # spec 011, F2 : ventes du mois (route côté GuestFlow à venir)
 EMPTY_BODY_SHA256 = hashlib.sha256(b"").hexdigest()
 SOURCE = "Encaissements"
 
@@ -140,6 +141,42 @@ def fetch_receipts(config, year, month, http_get=None, now_ms=None):
     except ValueError:
         raise GuestFlowError("Réponse GuestFlow illisible", "JSON invalide")
     return check_structure(data, year, month)
+
+
+def fetch_sales(config, year, month, http_get=None, now_ms=None):
+    """
+    Ventes du mois pour le FEC (spec 011, F2) : `GET /connector/accounting/v1/sales?month=AAAA-MM`, même signature que
+    les encaissements. Contrat v1 : {version: 1, month, sales: [{piece, date, label, invoiceNumber, lines: [{account,
+    aux, auxLabel, debitCents | creditCents}], pdf: {name, base64} | null}]}. Route absente (404), injoignable ou
+    illisible : GuestFlowError, le FEC sort alors sans le journal VT de SOLIO.
+    """
+    http_get = http_get or requests.get
+    path = f"{SALES_PATH}?month={month_param(year, month)}"
+    timestamp = int(now_ms if now_ms is not None else time.time() * 1000)
+    base = config["url"].rstrip("/")
+    host = urlparse(base).hostname or base
+    try:
+        response = http_get(base + path, headers=request_headers(config, path, timestamp), timeout=TIMEOUT_SECONDS)
+    except requests.Timeout:
+        raise GuestFlowError("GuestFlow injoignable", f"délai de {TIMEOUT_SECONDS} s dépassé sur {host}")
+    except requests.RequestException as e:
+        raise GuestFlowError("GuestFlow injoignable", f"{type(e).__name__} sur {host} : {str(e)[:150]}")
+    code = response.status_code
+    if code == 404:
+        raise GuestFlowError("Route des ventes absente", "GuestFlow pas encore à jour (réponse 404)")
+    if code in (401, 403):
+        raise GuestFlowError("GuestFlow refuse la clé ou la signature", f"réponse {code}")
+    if code != 200:
+        raise GuestFlowError(f"GuestFlow a répondu {code}", _snippet(response))
+    try:
+        data = response.json()
+    except ValueError:
+        raise GuestFlowError("Réponse GuestFlow illisible", "JSON invalide")
+    if not isinstance(data, dict) or data.get("version") != CONTRACT_VERSION:
+        raise GuestFlowError("Version du contrat des ventes inconnue", f"version {data.get('version') if isinstance(data, dict) else '?'}")
+    if data.get("month") != month_param(year, month) or not isinstance(data.get("sales"), list):
+        raise GuestFlowError("Réponse des ventes inattendue", "mois ou liste des ventes incorrects")
+    return data
 
 
 def _snippet(response):
