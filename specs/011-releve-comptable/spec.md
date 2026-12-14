@@ -1,8 +1,7 @@
 # Spec 011 — Relevé du mois et journal de banque pour la comptable
 
-Statut : **arbitrages tranchés le 14/12/2026** (voir `resume.html`). La v1 livre
-F1. F2 attend le FEC des trois sociétés, demandé à la comptable.
-L'imputation par compte attend le FEC des trois sociétés, demandé à la comptable.
+Statut : F1 livrée (PR #14). F2 **à valider** (voir `resume-f2.html`) : les FEC
+sont arrivés le 14/12/2026.
 
 ## Constat
 
@@ -105,24 +104,182 @@ mois » seulement.
   tiers et le montant, à coller dans un mail. Rien n'est envoyé, rien n'est
   gardé après fermeture.
 
-### F2 — Le journal de banque imputé : `BQ_<SOCIETE>_AAAA-MM.csv`
+### F2 — Le FEC du mois pour ACD : `<SIREN>FEC<AAAAMMJJ>.zip`
 
-- Même format que le CSV des ventes de GuestFlow, avec le journal `BQ`. Une
-  écriture équilibrée par opération : le compte banque contre la contrepartie,
-  plus la TVA si le FEC montre que c'est sa pratique. La colonne `Pièce` porte
-  le nom du justificatif dans le zip.
-- L'imputation suit cet ordre de priorité :
-  1. Crédits SOLIO : le compte client `C<NOM>` donné par GuestFlow
-     (spec 010), le même que dans le journal des ventes ;
-  2. virements entre ADN-Dev, ADN-Group et SOLIO, reconnus par l'IBAN ;
-  3. tiers déjà imputé dans le FEC, appris en rapprochant les lignes de banque
-     du FEC des transactions Qonto (date et montant exact) ;
-  4. nouveau tiers : catégorie Qonto convertie en compte, avec « à vérifier » ;
-  5. sinon, compte d'attente 471, avec « à vérifier ».
-- **Validation avant le premier envoi** : on rejoue l'exercice clos et on
-  compare ligne à ligne avec le FEC. Le taux de bonnes imputations est mesuré
-  et montré à Adrien.
+Mise à jour du 14/12/2026, après réception des FEC (ADN-Dev et SOLIO :
+exercices au 30/09/2025 et au 30/09/2026 ; ADN-Group : 2025 et 2026). Le
+logiciel du cabinet est **ACD**.
+
+#### Ce que montrent les FEC
+
+- Le journal de banque est `BQ` (« QONTO »), compte banque `51200000`. ADN-Group
+  a aussi `BD` (Bourse Direct, `51201000`), hors du périmètre de F2.
+- Le cabinet **retape chaque ligne du relevé** : les libellés sont réécrits à la
+  main (« HOTEL DE VACHANT » pour « HOTEL DE VERCHANT »). C'est environ 430
+  lignes par an pour SOLIO, 410 pour ADN-Dev.
+- Une écriture de banque fait presque toujours 2 lignes : `51200000` contre le
+  **compte de tiers** `401` + auxiliaire `F<CODE>` (fournisseur) ou `411` +
+  `C<CODE>` (client). La charge et la TVA sont saisies depuis la facture, dans
+  le journal `AC`, puis lettrées avec la banque. Seules les opérations sans
+  facture vont directement en charge ou en compte de bilan : rémunération
+  `64400000`, URSSAF `64610000`, prévoyance, assurance auto, TVA `44551000`, IS
+  `44400000`, frais bancaires `62780000`, intérêts `76800000`, comptes courants
+  `455…`, virements internes `58000000`.
+- Les codes auxiliaires suivent une logique (254 codes lus) :
+  - **client personne** : `C` + les 6 premières lettres du nom de famille, sans
+    accent ni espace (`CLEGOFF` pour Le Goff, `CVANDER` pour Van der Berg,
+    exemples inventés). C'est déjà la règle de GuestFlow ;
+  - **client organisme** : `C` + le premier mot significatif (`CAVISTO`,
+    `CRELAIS`, `CSATILLIEU` pour la commune de Satillieu) ;
+  - **fournisseur** : `F` + le premier mot significatif du nom, articles et
+    formes juridiques ôtés (`FGOOGLE`, `FLEROY`, `FBIOCOOP`, `FCHARPAIL`),
+    parfois le nom entier collé (`FMONDIALRELAY`) ou un sigle (`FPDP`
+    Pressoir du Pilat) ; au plus 13 caractères ;
+  - quelques comptes **fourre-tout** : `FREST` (restaurants), `FHOTEL`,
+    `FPARKING`, `FDIVERS`.
+- **Rapprochement FEC ↔ Qonto** par montant exact et date de valeur
+  (`settled_at`, ±7 jours) : 637/637 écritures SOLIO, 833/833 ADN-Dev, 33/33
+  ADN-Group. La date de l'écriture est la date de valeur.
+- Les codes `411 C<CODE>` des encaissements SOLIO sont tous (57/57) ceux du
+  journal des ventes importé depuis GuestFlow.
+
+#### Ce qu'on produit : un FEC du mois, à importer dans ACD avec ses justificatifs
+
+Demande d'Adrien du 14/12/2026 : « la totale », banque, achats, ventes et
+GuestFlow, pour automatiser au maximum.
+
+- **Format** : ACD importe un FEC zippé avec ses pièces jointes (« Outils >
+  Importation > Interface générique > Importer », option « Reprise des pièces
+  jointes »). C'est ce que font Pennylane, iPaidThat et Libeo pour ACD. On
+  produit donc `<SIREN>FEC<AAAAMMJJ>.zip` par société : le FEC du mois (même
+  forme que celui que le cabinet nous a envoyé : 18 colonnes, tabulation,
+  latin-1, CRLF, dates `AAAAMMJJ`, virgule décimale, comptes de tiers en
+  `CompteNum` 401/411 + `CompAuxNum`) et un PDF par pièce.
+- **Justificatifs** : ACD ne rattache que des PDF. Une photo est mise dans un
+  PDF **sans réencodage** (le JPEG est embarqué tel quel, mêmes pixels). La
+  liaison écriture ↔ PDF est à confirmer par un import d'essai chez le cabinet.
+- **Journaux** :
+  1. `BQ` (banque) : `51200000` contre la contrepartie, comme décrit plus bas.
+  2. `AC` (achats), pour chaque débit qui a un justificatif et dont la
+     contrepartie est un `401` : `401 F<CODE>` au crédit (TTC), la charge et la
+     TVA au débit. Le compte de charge et le compte de TVA sont ceux de la
+     **dernière** facture de ce fournisseur dans le FEC. La TVA vient de Qonto,
+     sauf si la dernière facture de ce fournisseur était sans TVA : alors 0.
+     Fournisseur nouveau : pas d'écriture d'achat, le cabinet la saisit depuis
+     le PDF joint à la banque. Deviner la charge par la catégorie Qonto ne
+     tombe juste que pour 20 % (SOLIO) et 12 % (ADN-Dev) des premières
+     factures : trop peu pour la proposer.
+     Si la dernière facture avait plusieurs comptes de charge ou plusieurs
+     taux, on propose le premier, avec « (à vérifier) ».
+  3. `VT` ADN-Dev : les factures émises dans Qonto (`client_invoices` : numéro,
+     date d'émission, HT, TVA, PDF). `411 C<CODE>` / `70600000` / `44571200`,
+     comme dans le FEC. Une facture annulée n'est pas reprise.
+  4. `VT` SOLIO : les ventes GuestFlow, les mêmes écritures que le CSV des
+     ventes d'aujourd'hui, avec la facture en PDF quand GuestFlow en a une.
+     Il faut une route signée `/connector/accounting/v1/sales` côté GuestFlow,
+     sur le modèle de celle des encaissements (spec à écrire dans GuestFlow).
+     Le CSV des ventes n'est alors plus à importer à part.
+- **Lettrage** : la banque et l'achat (ou la vente) d'une même opération
+  portent la même lettre (`EcritureLet`), le cabinet n'a plus à lettrer.
+- **Ce qui n'est pas sûr** (arbitrage 5) : la meilleure proposition, avec
+  « (à vérifier) » à la fin du libellé.
+- **Tiers nouveau** (arbitrage 9) : on crée son code avec la logique du
+  cabinet, et on le signale partout. Dans le FEC : « (nouveau compte) » à la
+  fin du libellé, `CompAuxLib` = le nom en capitales. Dans le relevé HTML : la
+  marque « Nouveau compte », le code proposé, et le filtre « Nouveaux comptes ».
+  ACD crée le compte à l'import ; le cabinet peut le renommer avant.
+- **Plusieurs comptes pour un tiers** : on prend le **dernier utilisé**, par
+  ordre de date (règle d'Adrien, 14/12/2026). La ligne est sûre si ce compte
+  représente au moins 90 % des imputations passées de ce tiers.
+- **Doublons** (arbitrage 10) : ACD ne détecte pas les doublons. F2 démarre
+  avec **janvier 2027** : c'est le premier mois exporté en FEC, et jusqu'à
+  décembre 2026 rien ne change. L'app garde la trace des mois exportés et
+  refuse d'en refaire un sans le dire en rouge.
+
+#### La banque : comment chaque ligne est imputée
+
+- L'imputation, dans cet ordre :
+  1. **Encaissement SOLIO** : `411 C<CODE>` de chaque client, tiré du détail
+     GuestFlow (spec 010), une ligne par client. → **sûr**.
+  2. **Encaissement d'une facture ADN-Dev** : `411` du client de la facture
+     Qonto payée. → **sûr**.
+  3. **Tiers déjà imputé** dans les FEC (clé : tiers Qonto nettoyé et sens de
+     l'opération) : le dernier compte utilisé, avec les autres comptes vus et
+     leur nombre quand il y en a plusieurs.
+  4. **Remboursement à Adrien** (tiers configurés : « Compte joint Jouve »,
+     « Adrien Jouve »…) : toujours « à vérifier ». Le vrai fournisseur est sur la
+     facture jointe, pas dans Qonto.
+  5. **Tiers nouveau** : `401 F<CODE>` (débit) ou `411 C<CODE>` (crédit),
+     code construit avec la logique du cabinet, « (nouveau compte) ». Avant de
+     créer un code, on cherche le tiers parmi les comptes existants par son
+     nom (`CompAuxLib`, mêmes mots significatifs, ou l'un contenu dans
+     l'autre) : « Castorama » retrouve `FCASTO`, repris avec « (à vérifier) ».
+     Si le code construit est déjà pris par un autre tiers, on ajoute un
+     chiffre (« Brico Leclerc » donne `FBRICO2`, `FBRICO` étant Brico Dépôt).
+  6. **Aucun nom exploitable** (tiers Qonto vide) : `47100000`, « à vérifier ».
+- Les FEC se déposent dans `fec/<societe>/` (dossier ignoré par git, jamais
+  mis dans le zip). L'outil lit tous les fichiers à chaque génération. Une
+  transaction présente dans deux FEC prend l'imputation du plus récent.
+- **Relevé HTML** : le compte affiché devient celui du cabinet (`401 · FGOOGLE`,
+  libellé du FEC). La marque « PCG » ne reste que si aucun FEC n'est présent.
+  « À vérifier » donne sa raison.
+- **Présentation du relevé inspirée d'ACD, restylée** (demande d'Adrien du 14/12/2026,
+  « au plus proche de ce qu'ils connaissent ») : la grille reprend l'écran
+  « Saisie Intégration des relevés bancaires » d'ACD Banque, vu sur la fiche
+  produit officielle, restylé (demande du 14/12/2026 : « conserver l'esprit
+  […] comme si l'outil avait été restylé »). La structure d'ACD reste ;
+  l'habillage est moderne, en clair et en sombre. La maquette de référence est
+  la section « Ce que la comptable reçoit » de `resume-f2.html`. On y retrouve :
+  - en en-tête, `Journal` et `Compte` en étiquettes jaune pâle (rappel des
+    champs jaunes d'ACD), des pastilles à case « Sûres / À vérifier / Nouveaux
+    comptes » avec leur nombre, qui servent de filtres, et le solde initial ;
+  - la grille `état | Date | Pièce | Compte | Libellé | Dépense | Recette |
+    Relevé | PJ | Complément`, codes de compte en police à chasse fixe,
+    colonne Relevé teintée, lignes aérées sans quadrillage, ligne choisie
+    sur voile bleu avec une barre à gauche, navigation au clavier ;
+  - en bas, la légende des états, le total des dépenses et des recettes, le
+    solde final, le solde final du relevé Qonto et l'écart (pastille verte
+    « Équilibré » à 0,00).
+  Sous la grille, les écritures générées pour la ligne choisie s'affichent comme
+  une saisie : `Jnl | Date | Pièce | Compte | Intitulé | Libellé | Débit |
+  Crédit | Let.`, avec les pièces jointes. Ça remplace la présentation Apple
+  de F1 pour ce fichier seulement. L'app QontoUpdate garde son style. Ni le
+  logo ni le nom d'ACD n'apparaissent.
 - Dans l'app, sous chaque société : « Imputation : N sûres · M à vérifier ».
+
+#### Mesures (rejeu de l'exercice clos au 30/09/2026)
+
+On rejoue chaque mois de l'exercice en n'apprenant que des FEC qu'on aurait eus
+à cette date, puis on compare avec ce que le cabinet a réellement saisi.
+
+| FEC reçu | SOLIO sûr (dont faux) | ADN-Dev sûr (dont faux) |
+| --- | --- | --- |
+| une fois par an | 48 % (0 %) | 59 % (1 %) |
+| **chaque trimestre** | **63 % (1 %)** | **68 % (2 %)** |
+| chaque mois | 67 % (1 %) | 69 % (2 %) |
+
+Le reste est « à vérifier ». Le premier exercice de SOLIO ne couvre que 8 mois :
+le rythme annuel sera meilleur dès 2027. Avec le dernier compte utilisé au lieu
+du plus fréquent, la proposition est juste pour 71 % des lignes de SOLIO
+(68 % avant) et 75 % de celles d'ADN-Dev (77 % avant) ; les lignes sûres ne
+changent pas.
+
+**Achats** (même rejeu, FEC trimestriel) : sur 313 achats de SOLIO et 278
+d'ADN-Dev retrouvés dans Qonto, l'écriture sort entièrement juste (compte et
+TVA) pour 40 % et 49 %. Le fournisseur est nouveau pour 22 % et 11 %. La TVA de
+Qonto est celle du cabinet dans 7 cas sur 10 ; les écarts viennent des factures
+sans TVA (Qonto suppose 20 %) et d'arrondis d'un centime.
+
+**Ventes ADN-Dev** : 31 factures sur 32 du FEC sont identiques dans Qonto
+(numéro, date, TTC).
+
+**Codes de tiers nouveaux** (rejoué sur la première apparition de chaque
+tiers) : la règle fournisseur retrouve le code exact du cabinet pour 63
+fournisseurs sur 138 (SOLIO) et 31 sur 66 (ADN-Dev). Les autres sont surtout
+une troncature différente (`FCASTORAMA` pour `FCASTO`, `FINTERMARCHE` pour
+`FINTER`), sans conséquence : le compte est juste nouveau. Côté clients SOLIO,
+Qonto ne donne que la plateforme (Booking, Airbnb, Stripe) : le code vient du
+nom du voyageur, fourni par GuestFlow avec la même règle que le cabinet.
 
 ## Ce qu'on ne fait pas
 
@@ -130,17 +287,30 @@ mois » seulement.
   logiciel de la comptable.
 - Rien n'est écrit sur Qonto (ni étiquette, ni note) ni dans GuestFlow.
 - Pas d'envoi automatique du zip.
-- Pas de pré-comptabilité Qonto, pas de MEG.
+- Pas de pré-comptabilité Qonto, pas de MEG. Qonto exporte vers ACD, mais le
+  compte de chaque tiers s'y règle à la main : il n'apprend pas des FEC.
+- Pas d'écriture d'achat pour un fournisseur jamais vu ni pour un débit sans
+  justificatif.
+- Pas de compte de charge deviné pour un fournisseur nouveau.
 
 ## Risque
 
 - **Taille du zip** si les justificatifs sont intégrés : environ 20 Mo pour
   SOLIO en novembre, environ 6 Mo une fois les photos réduites.
-- **Imputation fausse mais présentée comme sûre** : le test sur le FEC mesure
-  ce risque avant tout envoi. Tout ce qui ne vient pas des étapes 1 à 3 porte
-  « à vérifier ».
-- **Le FEC n'arrive pas** : F1 se livre sans lui, avec la catégorie Qonto
-  (arbitrage 3).
+- **Imputation fausse mais présentée comme sûre** : 1 à 2 % des lignes au
+  rejeu. Elle se voit chez le cabinet au lettrage : le `401` ne se lettre avec
+  aucune facture.
+- **Les FEC sont des données sensibles** : ils restent sur le Mac, dans un
+  dossier ignoré par git, et ne sortent jamais dans le zip.
+- **Liaison des PDF dans ACD** non documentée publiquement : le premier zip
+  est importé à l'essai par le cabinet avant tout usage réel.
+- **Ventes SOLIO** : dépendent d'une route à ajouter dans GuestFlow. Sans
+  elle, le FEC sort sans le journal `VT` de SOLIO, et le CSV des ventes reste
+  importé à part comme aujourd'hui.
+- **Aucun FEC présent** : pas d'export pour ACD, le relevé garde le compte PCG.
+- **Compte nouveau en double** : si le cabinet suit déjà ce tiers sous un autre
+  code, l'import crée un second compte. C'est pour ça que chaque compte nouveau
+  porte « (nouveau compte) » dans le libellé et une marque dans le relevé.
 
 ## Arbitrages
 
@@ -160,7 +330,7 @@ Tranchés le 14/12/2026 :
 
 - Le zip du mois contient : le relevé Qonto en PDF, `Releve_<SOCIETE>_AAAA-MM.html`,
   les relevés Bourse Direct (ADN-Group), le PDF et le CSV des encaissements
-  (SOLIO, spec 010), puis `BQ_<SOCIETE>_AAAA-MM.csv` quand F2 sera livrée.
+  (SOLIO, spec 010), puis le FEC zippé quand F2 sera livrée.
 - Le relevé HTML porte désormais les justificatifs à lui seul. S'il ne peut
   pas être produit, la société passe en **rouge** : le zip n'est pas copié,
   et la cause est affichée. On ne se rabat jamais sur un zip sans
@@ -173,3 +343,16 @@ Tranchés le 14/12/2026 :
   fichier reprend le n° de pièce.
 - « Joindre les justificatifs » ne change pas : rien n'est produit hors de
   Qonto.
+
+5. (F2) Ce qui n'est pas sûr : **la meilleure proposition**, avec
+   « (à vérifier) » à la fin du libellé. (Le `47100000` pour un tiers jamais
+   vu est remplacé par l'arbitrage 9.)
+6. (F2) FEC demandé au cabinet **chaque trimestre**.
+7. (F2) Plusieurs comptes pour un tiers : **le dernier utilisé**.
+8. (F2) **La totale** : banque, achats, ventes ADN-Dev et ventes GuestFlow,
+   dans un FEC zippé avec les justificatifs.
+9. (F2) Tiers nouveau : **code déduit de la logique du cabinet**, signalé
+   « Nouveau compte » dans le relevé et « (nouveau compte) » dans le FEC.
+10. (F2) Doublons : F2 **démarre avec janvier 2027**.
+11. (F2) Route des ventes GuestFlow : **oui**, réalisée dans une session
+    GuestFlow à partir du prompt fourni le 14/12/2026.
