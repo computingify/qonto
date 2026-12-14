@@ -24,7 +24,7 @@ import zipfile
 import releve
 
 START = (2027, 1)                      # arbitrage 10 : premier mois exporté en FEC
-FEC_DIR = "fec"
+FEC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fec")    # dossier ignoré par git
 EXPORTS_FILE = "exports.json"
 BANK = releve.BANK_ACCOUNT             # 51200000
 WAITING = releve.WAITING_ACCOUNT       # 47100000

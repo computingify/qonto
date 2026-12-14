@@ -29,6 +29,24 @@ def getIban(society):
     else:
         return ""
 
+def getSiren(society):
+    """SIREN de la société (clé qonto.<société>.siren), « » si absent : nom du zip FEC de la spec 011, F2."""
+    if(checkIfExist(society)):
+        try:
+            return "".join(ch for ch in str(_get("qonto", society, "siren") or "") if ch.isdigit())
+        except Exception:
+            return ""
+    return ""
+
+def getReimbursementNames():
+    """Tiers qui sont des remboursements à Adrien (clé fec.reimbursement-names), liste vide si absente."""
+    try:
+        with open(CONFIDENTIAL_FILE, 'r') as f:
+            names = json.load(f)["fec"]["reimbursement-names"]
+        return [str(n) for n in names]
+    except Exception:
+        return []
+
 def getDownloadDir():
     return os.path.expanduser(os.path.join(_get("paths", "downloads")))
 

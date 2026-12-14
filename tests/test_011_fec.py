@@ -409,3 +409,126 @@ def test_sales_route_signed_and_validated():
         guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(200, {"version": 2, "sales": []}))
     with pytest.raises(guestflow.GuestFlowError):
         guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(200, {"version": 1, "month": "2027-02", "sales": []}))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Relevé HTML restylé et orchestration
+# ---------------------------------------------------------------------------------------------------------------------
+
+import hashlib  # noqa: E402
+
+import getTransactionAttachments as gta  # noqa: E402
+import status  # noqa: E402
+
+
+def january_transactions():
+    return [
+        tx(0, "debit", 100, "Avant", when="2026-12-28", settled_balance_cents=99900),
+        tx(1, "debit", 1200, "Google", when="2027-01-05", settled_balance_cents=98700),
+        tx(2, "debit", 4690, "Pépinière Dumas", when="2027-01-08", settled_balance_cents=94010),
+        tx(3, "credit", 2000, "", when="2027-01-12", settled_balance_cents=96010, operation_type="income", label=""),
+    ]
+
+
+def receipt(tmp_path, name="facture.pdf", data=b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"):
+    path = tmp_path / name
+    path.write_bytes(data)
+    return {"path": str(path), "name": name, "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def test_statement_uses_the_restyled_template_with_fec_imputation(tmp_path):
+    ledger = purchase_ledger(tmp_path)
+    knowledge = fec.learn(ledger, [tx(1, "debit", 816, "Google", when="2026-11-01")])
+    planner = fec.Planner("solio", 2027, 1, knowledge)
+    out = tmp_path / "out"
+    attachments = {"tx1": [receipt(tmp_path)]}
+    path = releve.produce("solio", 2027, 1, str(out), january_transactions(), attachments, planner=planner)
+    text = open(path, encoding="utf-8").read()
+    data = json.loads(releve.DATA_PATTERN.search(text).group(1))
+    assert data["fec"] is True and data["counts"] == {"sure": 1, "verif": 1, "new": 1}
+    google, nursery, empty = data["ops"]
+    assert (google["st"], google["acct"]) == ("sure", "401 · FGOOGLE")
+    assert (nursery["st"], nursery["acct"]) == ("new", "401 · FPEPINIERE")
+    assert (empty["st"], empty["acct"]) == ("verif", fec.WAITING) and empty["why"]
+    assert [e["j"] for e in google["ent"]] == ["BQ", "AC"] and google["pdfs"] == ["BQ-2701-001.pdf"]
+    assert google["ent"][0]["piece"] == "BQ-2701-001" and nursery["ent"][0]["lib"].endswith("(nouveau compte)")
+    assert 'class="acd"' in text and "Intégration du relevé bancaire" in text          # gabarit restylé
+    assert "https://" not in text and " src=\"http" not in text and "@import" not in text
+    assert releve.verify(text, releve.expected_hashes(attachments)) == []
+
+
+def test_statement_without_planner_keeps_the_f1_template(tmp_path):
+    path = releve.produce("solio", 2026, 12, str(tmp_path / "out"), january_transactions()[:1], {})
+    text = open(path, encoding="utf-8").read()
+    assert 'class="acd"' not in text and '"fec"' not in text
+
+
+class FakeClient:
+    baseUrl, genericHeaders = "https://qonto.example.test/v2/", {}
+
+
+def prepare(tmp_path, monkeypatch, society="solio", year=2027, month=1, siren="123456789", history=None, config=None):
+    monkeypatch.setattr(fec, "FEC_DIR", str(tmp_path / "fec"))
+    monkeypatch.setattr(gta.extInfoAccess, "getSiren", lambda s: siren)
+    monkeypatch.setattr(gta.extInfoAccess, "getIban", lambda s: "FR7600000000000000000000000")
+    monkeypatch.setattr(gta.extInfoAccess, "getReimbursementNames", lambda: [])
+    monkeypatch.setattr(gta.guestflow, "load_config", lambda s: config)
+    monkeypatch.setattr(gta.sources, "fetch_transactions", lambda *a, **k: history or [])
+    report = status.Report(society)
+    planner = gta.prepareFec(gta.Society(society), datetime.datetime(year, month, 28), FakeClient(), report, lambda: [], {})
+    return planner, report
+
+
+def drop_fec(tmp_path, society="solio"):
+    folder = tmp_path / "fec" / society
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "cabinet.txt").write_bytes(fec_bytes(bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE")))
+
+
+def test_nothing_changes_before_january_2027(tmp_path, monkeypatch):
+    drop_fec(tmp_path)
+    for year, month in ((2026, 11), (2026, 12)):
+        planner, report = prepare(tmp_path, monkeypatch, year=year, month=month)
+        assert planner is None and not report.errors and not report.warnings
+
+
+def test_no_fec_present_is_a_warning_not_an_export(tmp_path, monkeypatch):
+    planner, report = prepare(tmp_path, monkeypatch)
+    assert planner is None and any("Aucun FEC" in w for w in report.warnings)
+
+
+def test_missing_siren_is_reported(tmp_path, monkeypatch):
+    drop_fec(tmp_path)
+    planner, report = prepare(tmp_path, monkeypatch, siren="")
+    assert planner is None and any("SIREN" in w for w in report.warnings)
+
+
+def test_ready_with_a_fec_and_sales_route_absent_is_only_a_warning(tmp_path, monkeypatch):
+    drop_fec(tmp_path)
+    monkeypatch.setattr(gta.guestflow, "fetch_sales", lambda *a, **k: (_ for _ in ()).throw(
+        guestflow.GuestFlowError("Route des ventes absente", "GuestFlow pas encore à jour (réponse 404)")))
+    planner, report = prepare(tmp_path, monkeypatch, config={"url": "https://gf.example.test", "key": "k", "secret": "s"})
+    assert planner is not None and planner.siren == "123456789" and planner.sales == []
+    assert not report.errors and any("Route des ventes absente" in w and "SOLIO absent du FEC" in w for w in report.warnings)
+
+
+def test_already_exported_month_is_a_red_error(tmp_path, monkeypatch):
+    drop_fec(tmp_path)
+    monkeypatch.setattr(fec, "FEC_DIR", str(tmp_path / "fec"))
+    fec.mark_exported("solio", 2027, 1)
+    planner, report = prepare(tmp_path, monkeypatch)
+    assert planner is None and any("déjà exporté" in e for e in report.errors)
+
+
+def test_write_fec_reports_counts_and_problems(tmp_path, capsys):
+    ledger = purchase_ledger(tmp_path)
+    planner = fec.Planner("solio", 2027, 1, fec.learn(ledger, []))
+    planner.siren = "123456789"
+    planner.plan([tx(5, "debit", 500, "Pépinière Dumas", when="2027-01-05")], ["BQ-2701-001"], {})
+    planner.problems.append("justificatif « x.txt » non converti en PDF (format non pris en charge) : absent du zip FEC")
+    report = status.Report("solio")
+    path = gta.writeFec(gta.Society.SOLIO, planner, str(tmp_path / "month"), report)
+    assert path and os.path.exists(path) and report.warnings
+    lines = [l for l in capsys.readouterr().out.splitlines() if '"source": "Imputation"' in l]
+    summary = json.loads(lines[-1].split("|", 1)[1])
+    assert (summary["sure"], summary["toCheck"], summary["newAccounts"]) == (0, 0, 1)

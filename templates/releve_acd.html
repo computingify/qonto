@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--TITLE--></title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f7; --cell: #fff; --label: #1d1d1f; --label-2: #6e6e73; --label-3: #747479;
+  --fill: rgba(118,118,128,.12); --fill-2: rgba(118,118,128,.07); --sep: rgba(60,60,67,.14); --sep-strong: rgba(60,60,67,.28);
+  --accent: #0071e3; --accent-text: #0066cc; --accent-fill: rgba(0,113,227,.1);
+  --green: #1d7f37; --green-icon: #28b350; --green-fill: rgba(52,199,89,.14);
+  --orange: #a95600; --orange-icon: #f29100; --orange-fill: rgba(255,159,10,.16);
+  --red: #c9150c; --red-icon: #ff3b30; --red-fill: rgba(255,59,48,.11);
+  --solio: #137a91; --ease: cubic-bezier(.32,.72,0,1);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e; --cell: #2c2c2e; --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #a1a1a6;
+    --fill: rgba(118,118,128,.24); --fill-2: rgba(118,118,128,.14); --sep: rgba(84,84,88,.6); --sep-strong: rgba(120,120,128,.7);
+    --accent: #0b74e5; --accent-text: #64b2ff; --accent-fill: rgba(10,132,255,.18);
+    --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
+    --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
+    --red: #ff6961; --red-icon: #ff453a; --red-fill: rgba(255,69,58,.16);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--label); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; border-radius: 6px; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 40px; }
+.tag { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tag svg { width: 13px; height: 13px; }
+.t-sur { background: var(--green-fill); color: var(--green); }
+.t-bad { background: var(--red-fill); color: var(--red); }
+.t-unk { background: var(--fill); color: var(--label-2); }
+
+.acd { --navy: #1f2a5c; --yel: rgba(255,204,0,.16); --yel-t: #7a5a00; --row: 38px;
+  background: var(--cell); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 12px 32px -18px rgba(20,30,70,.28); }
+@media (prefers-color-scheme: dark) { .acd { --navy: #c9d3ff; --yel: rgba(255,214,10,.14); --yel-t: #ffd60a; box-shadow: 0 0 0 1px rgba(255,255,255,.06); } }
+.acd-title { display: flex; align-items: center; gap: 12px; padding: 16px 20px 4px; }
+.acd-title .ico { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+.acd-title .ico.solio { background: var(--solio); }
+.acd-title .tt { font-size: 15px; font-weight: 600; color: var(--navy); letter-spacing: -.005em; }
+.acd-title .t2 { display: block; font-size: 12.5px; color: var(--label-2); font-weight: 400; }
+.acd-title .tag { margin-left: auto; }
+.acd-head { padding: 12px 20px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; border-bottom: 1px solid var(--sep); }
+.acd-r1 { display: flex; flex-wrap: wrap; gap: 8px; }
+.acd-fs { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--label-2); }
+.acd-in { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 7px; font: 600 12.5px var(--mono); white-space: nowrap; }
+.acd-in.y { background: var(--yel); color: var(--yel-t); }
+.acd-fs .nm { color: var(--label); font-weight: 500; }
+.acd-r2 { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.acd-ck { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 8px; border-radius: 999px; background: var(--fill-2); font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; position: relative; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.acd-ck:hover { background: var(--fill); }
+.acd-ck input { position: absolute; opacity: 0; pointer-events: none; }
+.acd-ck .box { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--sep-strong); display: grid; place-items: center; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+.acd-ck .box svg { width: 10px; height: 10px; opacity: 0; color: #fff; }
+.acd-ck input:checked + .box { background: var(--accent); border-color: var(--accent); }
+.acd-ck input:checked + .box svg { opacity: 1; }
+.acd-ck input:focus-visible + .box { box-shadow: 0 0 0 3px var(--accent-fill); }
+.acd-ck:has(input:not(:checked)) { color: var(--label-3); }
+.acd-ck .n { font-size: 11.5px; color: var(--label-2); }
+.acd-gw { overflow-x: auto; }
+.acd-g { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px; }
+.acd-g th { text-align: left; font-weight: 500; font-size: 12px; color: var(--label-3); padding: 10px 10px 8px; border-bottom: 1px solid var(--sep); white-space: nowrap; }
+.acd-g td { height: var(--row); padding: 0 10px; border-bottom: 1px solid var(--sep); white-space: nowrap; }
+.acd-g th:first-child, .acd-g td:first-child { padding-left: 20px; }
+.acd-g th:last-child, .acd-g td:last-child { padding-right: 20px; }
+.acd-g .n { text-align: right; }
+.acd-g .rel { background: var(--fill-2); font-weight: 600; }
+.acd-g .rel.bl { color: var(--green); }
+.acd-g .cpt { font: 600 12px var(--mono); color: var(--navy); }
+.acd-g .cplt { color: var(--label-2); font-size: 12px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.acd-g .lb { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.acd-g .dt { color: var(--label-2); }
+.acd-g .pc { font: 11.5px var(--mono); color: var(--label-3); }
+.acd-g tbody tr { cursor: pointer; transition: background-color .15s var(--ease); }
+.acd-g tbody tr:hover td { background: var(--fill-2); }
+.acd-g tbody tr:hover td.rel { background: var(--fill); }
+.acd-g tbody tr[aria-selected="true"] td { background: var(--accent-fill); }
+.acd-g tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.acd-g tbody tr:focus { outline: none; }
+.acd-g tbody tr:focus-visible td { background: var(--accent-fill); }
+.acd-g .st { width: 34px; padding-right: 0; }
+.acd-g .pj { width: 30px; text-align: center; color: var(--label-3); }
+.acd-g .pj .si, .acd-g .pj .no { margin: 0 auto; }
+.acd-g .no { color: var(--red-icon); }
+.acd-g tr.hide { display: none; }
+.acd-g .mk { font-size: 11.5px; font-weight: 600; margin-left: 4px; }
+.acd-g .mk.v { color: var(--orange); } .acd-g .mk.nw { color: var(--accent-text); }
+.si { width: 16px; height: 16px; display: block; }
+.si.inl { display: inline-block; vertical-align: -3px; margin-right: 4px; }
+.acd-tot td { font-weight: 600; border-bottom: 0; height: 42px; }
+.acd-tot td.lbl { color: var(--label-2); font-weight: 500; }
+.acd-empty { padding: 26px 20px; text-align: center; color: var(--label-2); }
+.acd-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 24px; padding: 14px 20px 16px; border-top: 1px solid var(--sep); background: var(--fill-2); }
+.acd-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12.5px; color: var(--label-2); }
+.acd-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.acd-sol { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.acd-sol > div { display: flex; flex-direction: column; gap: 2px; }
+.acd-sol .k { font-size: 12px; color: var(--label-2); }
+.acd-sol .v { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.acd-sol .v.ok { color: var(--green); }
+.acd-sol .v.bad { color: var(--red); }
+.acd-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.acd-b { font: 600 13px -apple-system, BlinkMacSystemFont, sans-serif; height: 30px; padding: 0 13px; border: 0; border-radius: 8px; background: var(--fill); color: var(--label); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background-color .15s var(--ease), transform .1s var(--ease); }
+.acd-b:hover { background: var(--sep); }
+.acd-b:active { transform: scale(.97); }
+.acd-b.pri { background: var(--accent-fill); color: var(--accent-text); }
+.acd-b[aria-disabled="true"] { opacity: .38; cursor: not-allowed; }
+.acd-sub { border-top: 1px solid var(--sep); }
+.acd-subt { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 18px 20px 0; }
+.acd-subt b { font-size: 15px; font-weight: 600; color: var(--navy); }
+.acd-subt .r { margin-left: auto; font-size: 12.5px; color: var(--label-2); }
+.acd-why { display: flex; gap: 10px; align-items: flex-start; margin: 12px 20px 6px; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.acd-why.sure { background: var(--green-fill); } .acd-why.verif { background: var(--orange-fill); } .acd-why.new { background: var(--accent-fill); }
+.acd-why .si { margin-top: 1px; flex: none; }
+.acd-sub .acd-g { min-width: 780px; }
+.acd-sub .acd-g td { height: 34px; }
+.acd-sub .acd-g tbody tr { cursor: default; }
+.acd-sub .acd-g tbody tr:hover td { background: transparent; }
+.acd-sub .acd-g tr.first td { border-top: 1px solid var(--sep-strong); }
+.jnl { display: inline-block; min-width: 26px; text-align: center; font: 600 11px var(--mono); border-radius: 5px; padding: 2px 5px; background: var(--fill); color: var(--label-2); }
+.jnl.VT { background: var(--green-fill); color: var(--green); } .jnl.AC { background: var(--orange-fill); color: var(--orange); }
+.acd-sub .let { display: inline-block; min-width: 24px; text-align: center; font: 600 11px var(--mono); color: var(--accent-text); background: var(--accent-fill); border-radius: 5px; padding: 2px 4px; }
+.acd-sub .lib { color: var(--label-2); }
+.acd-sub .lib mark { background: none; font-weight: 600; }
+.acd-sub .lib mark.verif { color: var(--orange); } .acd-sub .lib mark.nw { color: var(--accent-text); }
+.new-t { font-size: 11px; font-weight: 600; color: var(--accent-text); background: var(--accent-fill); border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
+.acd-gf { margin: 4px 20px 0; font-size: 12.5px; color: var(--label-2); }
+.acd-gf div { display: flex; justify-content: space-between; gap: 14px; padding: 3px 0; border-top: 1px solid var(--sep); }
+.acd-gf b { color: var(--label); font-weight: 600; }
+.acd-pj { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 20px 4px; align-items: center; font-size: 12.5px; color: var(--label-2); }
+.acd-pj .f { display: inline-flex; align-items: center; height: 28px; border-radius: 8px; background: var(--fill); color: var(--label); font-size: 12.5px; overflow: hidden; }
+.acd-pj .f button { border: 0; background: transparent; color: inherit; font: inherit; height: 100%; padding: 0 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.acd-pj .f button:hover { background: var(--sep); }
+.acd-q { padding: 8px 20px 0; }
+.acd-q textarea { width: 100%; min-height: 54px; resize: vertical; border: 1px solid var(--sep-strong); border-radius: 8px; background: var(--cell); color: var(--label); font: inherit; font-size: 13px; padding: 7px 9px; }
+.acd-status { display: flex; align-items: center; gap: 8px; padding: 10px 20px 14px; color: var(--label-2); font-size: 12.5px; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; background: var(--label); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; transition: opacity .2s, transform .3s var(--ease); pointer-events: none; z-index: 40; max-width: calc(100vw - 28px); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.nojs { padding: 40px; text-align: center; color: var(--label-2); }
+@media (max-width: 700px) {
+  main { padding: 12px 10px 28px; }
+  .acd-title, .acd-head, .acd-foot, .acd-subt, .acd-pj, .acd-status, .acd-q { padding-left: 14px; padding-right: 14px; }
+  .acd-why, .acd-gf { margin-left: 14px; margin-right: 14px; }
+  .acd-r2 { margin-left: 0; }
+  .acd-title .tag { margin-left: 0; }
+  .acd-title { flex-wrap: wrap; }
+  .acd-g th:first-child, .acd-g td:first-child { padding-left: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; transform: none !important; }
+}
+</style>
+</head>
+<body>
+<noscript><p class="nojs">Ce relevé a besoin de JavaScript pour s'afficher et pour ouvrir les justificatifs.</p></noscript>
+<main>
+  <div class="acd" id="acd">
+    <div class="acd-title">
+      <span class="ico" id="badge" aria-hidden="true"></span>
+      <div><span class="tt" id="title"></span><span class="t2" id="sub"></span></div>
+      <span class="tag" id="balance"></span>
+    </div>
+    <div class="acd-head">
+      <div class="acd-r1">
+        <span class="acd-fs">Journal <span class="acd-in y">BQ</span><span class="nm">Qonto</span></span>
+        <span class="acd-fs">Compte <span class="acd-in y" id="bankNo"></span><span class="nm">Banque Qonto</span></span>
+      </div>
+      <div class="acd-r2" id="pills" role="group" aria-label="Filtrer les lignes"></div>
+    </div>
+    <div class="acd-gw">
+      <table class="acd-g" aria-label="Lignes du relevé">
+        <thead><tr><th class="st"><span class="sr" hidden>État</span></th><th>Date</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="n">Dépense</th><th class="n">Recette</th><th class="n rel">Relevé</th><th class="pj" title="Justificatif">PJ</th><th>Complément</th></tr></thead>
+        <tbody id="rows"></tbody>
+        <tfoot><tr class="acd-tot"><td></td><td colspan="4" class="lbl">Total du mois</td><td class="n" id="totD"></td><td class="n" id="totC"></td><td class="n rel"></td><td></td><td></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="acd-foot">
+      <div>
+        <div class="acd-leg" id="leg"></div>
+        <div class="acd-btns">
+          <button type="button" class="acd-b pri" id="dl">Télécharger le justificatif</button>
+          <button type="button" class="acd-b" id="dlAll">Tout télécharger</button>
+          <button type="button" class="acd-b" id="ask" aria-pressed="false">Poser une question</button>
+          <button type="button" class="acd-b" id="copyQ" aria-disabled="true">Copier mes questions</button>
+        </div>
+      </div>
+      <div class="acd-sol" id="sol"></div>
+    </div>
+    <div class="acd-sub" id="sub-detail" aria-live="polite"></div>
+    <div class="acd-status" id="status"></div>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!--DATA-->
+<!--BLOBS-->
+
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("releve-data").textContent);
+  var OPS = DATA.ops;
+  OPS.forEach(function (o) { o.q = ""; });
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var group = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " "); };
+  var plain = function (c) { var a = Math.abs(c); return (c < 0 ? "-" : "") + group(Math.floor(a / 100)) + "," + String(a % 100).padStart(2, "0"); };
+  var amt = function (c) { return c ? plain(c) : ""; };
+  var eur = function (c, sign) { var a = Math.abs(c); return (c < 0 ? "−" : sign ? "+" : "") + group(Math.floor(a / 100)) + "," + String(a % 100).padStart(2, "0") + " €"; };
+
+  var ICON = {
+    sure: '<svg class="si" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" style="fill:var(--green-icon)"/><path d="M4.6 8.3l2.2 2.2 4.6-4.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    verif: '<svg class="si" viewBox="0 0 16 16"><path d="M8 1.2l7 12.6H1z" style="fill:var(--orange-icon)"/><path d="M8 6v3.6M8 11.6v.1" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    "new": '<svg class="si" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" style="fill:var(--accent)"/><path d="M8 4.6v6.8M4.6 8h6.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    gf: '<svg class="si inl" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="3" fill="#137a91"/><text x="8" y="11.4" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">G</text></svg>',
+    clip: '<svg class="si" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4.5l-5 5a1.6 1.6 0 0 0 2.3 2.3l5.4-5.4a3 3 0 0 0-4.3-4.3L3.6 7.4a4.4 4.4 0 0 0 6.2 6.2L13 10.4"/></svg>',
+    no: '<svg class="si no" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    chk: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-4.8"/></svg>'
+  };
+  var LABEL = { sure: "Sûres", verif: "À vérifier", "new": "Nouveaux comptes" };
+  var st = { sel: OPS.length ? 0 : null, show: { sure: true, verif: true, "new": true }, asking: false };
+
+  // ----- Justificatifs intégrés : décodés seulement au clic -----
+  var urls = {};
+  function bytesOf(id) {
+    var bin = atob(document.getElementById(id).textContent), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function blobUrl(id) {
+    if (!urls[id]) urls[id] = URL.createObjectURL(new Blob([bytesOf(id)], { type: DATA.blobs[id].mime }));
+    return urls[id];
+  }
+  function saveBlob(blob, name) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.style.display = "none";
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 4000);
+  }
+  var CRC = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zipStored(items) {
+    var enc = new TextEncoder(), chunks = [], central = [], offset = 0, d = new Date();
+    var time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    var date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    items.forEach(function (it) {
+      var name = enc.encode(it.name), crc = crc32(it.data), size = it.data.length;
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, size, true);
+      h.setUint32(22, size, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      chunks.push(h.buffer, name, it.data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint16(10, 0, true); c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
+      c.setUint32(20, size, true); c.setUint32(24, size, true); c.setUint16(28, name.length, true);
+      c.setUint32(42, offset, true);
+      central.push(c.buffer, name);
+      offset += 30 + name.length + size;
+    });
+    var cd = 0; central.forEach(function (p) { cd += p.byteLength; });
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, items.length, true); e.setUint16(10, items.length, true);
+    e.setUint32(12, cd, true); e.setUint32(16, offset, true);
+    return new Blob(chunks.concat(central, [e.buffer]), { type: "application/zip" });
+  }
+
+  // ----- En-tête et pied -----
+  function counts() { var c = { sure: 0, verif: 0, "new": 0 }; OPS.forEach(function (o) { c[o.st]++; }); return c; }
+  function renderHead() {
+    $("badge").textContent = DATA.badge;
+    if (DATA.society === "SOLIO") $("badge").classList.add("solio");
+    $("title").textContent = "Intégration du relevé bancaire · " + DATA.society;
+    $("sub").textContent = "Relevé Qonto du 01/" + DATA.month.slice(5) + " au " + DATA.lastDay.split(" ")[0].padStart(2, "0") + "/" + DATA.month.slice(5) + "/" + DATA.month.slice(0, 4) +
+      (DATA.iban ? " · " + DATA.iban : "") + " · imputation proposée";
+    $("bankNo").textContent = DATA.bank;
+    var b = $("balance");
+    if (DATA.closing == null || DATA.qontoClosing == null) { b.className = "tag t-unk"; b.textContent = "Solde Qonto non vérifiable"; }
+    else if (DATA.closing === DATA.qontoClosing) { b.className = "tag t-sur"; b.innerHTML = ICON.ok + "Équilibré, écart 0,00"; }
+    else { b.className = "tag t-bad"; b.textContent = "Écart de " + plain(DATA.closing - DATA.qontoClosing); }
+    var c = counts();
+    $("pills").innerHTML = ["sure", "verif", "new"].map(function (k) {
+      return '<label class="acd-ck"><input type="checkbox" data-st="' + k + '"' + (st.show[k] ? " checked" : "") + '><span class="box">' + ICON.chk + '</span>' + LABEL[k] + ' <span class="n">' + c[k] + "</span></label>";
+    }).join("");
+    $("leg").innerHTML = "<span>" + ICON.sure + "Sûre</span><span>" + ICON.verif + "À vérifier</span><span>" + ICON["new"] + "Nouveau compte</span><span>" + ICON.gf + "Détail GuestFlow</span><span>" + ICON.clip + "Justificatif joint</span>";
+    var dash = function (v) { return v == null ? "—" : plain(v); };
+    var gap = DATA.closing != null && DATA.qontoClosing != null ? DATA.closing - DATA.qontoClosing : null;
+    $("sol").innerHTML =
+      '<div><span class="k">Solde initial au ' + esc(DATA.firstDay) + '</span><span class="v">' + dash(DATA.opening) + "</span></div>" +
+      '<div><span class="k">Solde final au ' + esc(DATA.lastDay) + '</span><span class="v">' + dash(DATA.closing) + "</span></div>" +
+      '<div><span class="k">Relevé Qonto</span><span class="v">' + dash(DATA.qontoClosing) + "</span></div>" +
+      '<div><span class="k">Écart</span><span class="v ' + (gap === 0 ? "ok" : gap == null ? "" : "bad") + '">' + (gap == null ? "—" : plain(gap)) + "</span></div>";
+    $("totD").textContent = plain(-DATA.debits); $("totC").textContent = plain(DATA.credits);
+  }
+
+  // ----- Grille -----
+  function visible(o) { return st.show[o.st]; }
+  function compteCell(o) { var m = o.acct.match(/^\d{3} · (.+)$/); return m ? m[1] : o.acct; }
+  function renderRows() {
+    $("rows").innerHTML = OPS.map(function (o, i) {
+      var mk = o.st === "verif" ? ' <span class="mk v">(à vérifier)</span>' : o.st === "new" ? ' <span class="mk nw">(nouveau compte)</span>' : "";
+      var sel = i === st.sel;
+      return '<tr tabindex="' + (sel ? 0 : -1) + '" data-i="' + i + '" aria-selected="' + sel + '"' + (visible(o) ? "" : ' class="hide"') + ">" +
+        '<td class="st" title="' + esc(LABEL[o.st]) + '">' + ICON[o.st] + "</td>" +
+        '<td class="dt">' + esc(o.d) + '</td><td class="pc">' + esc(o.piece) + '</td><td class="cpt">' + esc(compteCell(o)) + "</td>" +
+        '<td class="lb"><b style="font-weight:600">' + esc(o.t) + "</b>" + mk + (o.q.trim() ? ' <span class="mk nw">question notée</span>' : "") + "</td>" +
+        '<td class="n">' + (o.a < 0 ? plain(-o.a) : "") + '</td><td class="n">' + (o.a > 0 ? plain(o.a) : "") + "</td>" +
+        '<td class="n rel' + (o.a > 0 ? " bl" : "") + '">' + plain(o.a) + '</td><td class="pj">' + (o.files.length ? ICON.clip : '<span title="Sans justificatif">' + ICON.no + "</span>") + "</td>" +
+        '<td class="cplt">' + (o.src ? ICON.gf : "") + esc(o.cplt) + "</td></tr>";
+    }).join("");
+    var n = OPS.filter(visible).length;
+    $("status").textContent = n + " ligne" + (n > 1 ? "s" : "") + " affichée" + (n > 1 ? "s" : "") + " sur " + OPS.length;
+    if (!OPS.length) $("rows").innerHTML = '<tr><td colspan="10" class="acd-empty">Aucune opération ce mois-ci.</td></tr>';
+    updateCopyQ();
+  }
+
+  // ----- Écritures de la ligne choisie -----
+  function libHtml(s) {
+    return esc(s).replace("(à vérifier)", '<mark class="verif">(à vérifier)</mark>').replace("(nouveau compte)", '<mark class="nw">(nouveau compte)</mark>');
+  }
+  function renderDetail() {
+    var box = $("sub-detail");
+    if (st.sel === null) { box.innerHTML = ""; return; }
+    var o = OPS[st.sel], ents = o.ent || [];
+    var html = '<div class="acd-subt"><b>Écritures générées</b><span>' + esc(o.t) + " · " + esc(o.dv) + '</span><span class="r">' + ents.length + (ents.length > 1 ? " pièces, lettrées entre elles" : " pièce") + "</span></div>";
+    var head = { sure: "Sûr", verif: "À vérifier", "new": "Nouveau compte" }[o.st];
+    html += '<div class="acd-why ' + (o.st === "sure" ? "sure" : o.st) + '">' + ICON[o.st] + "<span><b>" + head + "</b>" + (o.why ? " — " + esc(o.why) : "") + "</span></div>";
+    if (o.gf) html += '<div class="acd-gf">' + o.gf.map(function (g) { return "<div><span><b>" + esc(g[0]) + "</b> · " + esc(g[1]) + "</span><span>" + eur(g[2]) + "</span></div>"; }).join("") + "</div>";
+    html += '<div style="overflow-x:auto"><table class="acd-g"><thead><tr><th>Jnl</th><th>Date</th><th>Pièce</th><th>Compte</th><th>Intitulé</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th>Let.</th></tr></thead><tbody>';
+    var td = 0, tc = 0;
+    ents.forEach(function (e) {
+      e.lines.forEach(function (l, k) {
+        td += l[3]; tc += l[4];
+        html += '<tr class="' + (k === 0 ? "first" : "") + '"><td><span class="jnl ' + esc(e.j) + '">' + esc(e.j) + '</span></td><td class="dt">' + esc(e.dt) + '</td><td class="pc">' + esc(e.piece) + '</td><td class="cpt">' + esc(l[1] || l[0]) + "</td>" +
+          "<td>" + esc(l[2]) + (l[6] ? '<span class="new-t">nouveau</span>' : "") + '</td><td class="lib">' + libHtml(e.lib) + '</td><td class="n">' + amt(l[3]) + '</td><td class="n">' + amt(l[4]) + "</td><td>" + (l[5] ? '<span class="let">' + esc(l[5]) + "</span>" : "") + "</td></tr>";
+      });
+    });
+    html += '</tbody><tfoot><tr class="acd-tot"><td colspan="6" class="lbl">Total · équilibré</td><td class="n">' + amt(td) + '</td><td class="n">' + amt(tc) + "</td><td></td></tr></tfoot></table></div>";
+    if (o.files.length) {
+      html += '<div class="acd-pj">' + ICON.clip + "Justificatifs :" + o.files.map(function (f, k) {
+        var d = DATA.docs[f.doc], viewable = d.view && d.kind !== "none";
+        return '<span class="f">' + (viewable ? '<button type="button" data-open="' + k + '" title="Ouvrir dans un onglet">' + esc(f.n) + "</button>" : '<span style="padding:0 9px">' + esc(f.n) + "</span>") +
+          '<button type="button" data-save="' + k + '" aria-label="Télécharger ' + esc(f.n) + '" title="Télécharger">↓</button></span>';
+      }).join("") + "</div>";
+    } else {
+      html += '<div class="acd-pj">' + ICON.no + (o.miss ? esc(o.miss) : "Pas de justificatif : opération sans facture.") + "</div>";
+    }
+    if (st.asking) html += '<div class="acd-q"><textarea id="qtext" placeholder="Ta question sur cette opération…" aria-label="Question sur cette opération">' + esc(o.q) + "</textarea></div>";
+    box.innerHTML = html;
+    $("dl").setAttribute("aria-disabled", String(!o.files.length));
+    $("ask").setAttribute("aria-pressed", String(st.asking));
+    if (st.asking) { var t = $("qtext"); t.addEventListener("input", function () { o.q = t.value; updateCopyQ(); }); }
+  }
+  function updateCopyQ() {
+    var nq = OPS.filter(function (o) { return o.q.trim(); }).length;
+    $("copyQ").setAttribute("aria-disabled", String(!nq));
+    $("copyQ").textContent = nq ? "Copier mes questions (" + nq + ")" : "Copier mes questions";
+  }
+  function select(i, focus) {
+    st.sel = i;
+    $("rows").querySelectorAll("tr[data-i]").forEach(function (r) { var on = +r.dataset.i === i; r.setAttribute("aria-selected", String(on)); r.tabIndex = on ? 0 : -1; if (on && focus) r.focus(); });
+    renderDetail();
+  }
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove("on"); }, 2400); }
+  function copy(text, done) {
+    var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {}); else done();
+  }
+
+  // ----- Événements -----
+  $("rows").addEventListener("click", function (e) { var r = e.target.closest("tr[data-i]"); if (r) select(+r.dataset.i); });
+  $("rows").addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    var vis = OPS.map(function (o, i) { return i; }).filter(function (i) { return visible(OPS[i]); });
+    var k = vis.indexOf(st.sel), n = vis[Math.max(0, Math.min(vis.length - 1, k + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (n !== undefined) select(n, true);
+  });
+  $("pills").addEventListener("change", function (e) {
+    var c = e.target.closest("input"); if (!c) return;
+    st.show[c.dataset.st] = c.checked; renderRows();
+    if (st.sel === null || !visible(OPS[st.sel])) { var f = OPS.findIndex(visible); if (f >= 0) select(f); }
+  });
+  $("sub-detail").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b || st.sel === null) return;
+    var o = OPS[st.sel], f = o.files[+(b.dataset.open != null ? b.dataset.open : b.dataset.save)], d = DATA.docs[f.doc];
+    if (b.dataset.open != null) window.open(blobUrl(d.view), "_blank");
+    else saveBlob(new Blob([bytesOf(d.dl)], { type: DATA.blobs[d.dl].mime }), f.n);
+  });
+  $("dl").onclick = function () {
+    if (this.getAttribute("aria-disabled") === "true" || st.sel === null) { toast("Cette ligne n'a pas de justificatif."); return; }
+    OPS[st.sel].files.forEach(function (f) { var d = DATA.docs[f.doc]; saveBlob(new Blob([bytesOf(d.dl)], { type: DATA.blobs[d.dl].mime }), f.n); });
+  };
+  $("dlAll").onclick = function () {
+    var items = [], seen = {};
+    OPS.forEach(function (o) { o.files.forEach(function (f) {
+      var name = f.n, k = 1;
+      while (seen[name]) { k++; name = f.n.replace(/(\.[^.]*)?$/, "_" + k + "$1"); }
+      seen[name] = true; items.push({ name: name, data: bytesOf(DATA.docs[f.doc].dl) });
+    }); });
+    if (!items.length) { toast("Aucun justificatif dans ce relevé."); return; }
+    saveBlob(zipStored(items), DATA.society + "_" + DATA.month + "_justificatifs.zip");
+    toast(items.length + (items.length > 1 ? " justificatifs enregistrés" : " justificatif enregistré") + " dans un zip");
+  };
+  $("ask").onclick = function () { st.asking = !st.asking; renderDetail(); if (st.asking && $("qtext")) $("qtext").focus(); };
+  $("copyQ").onclick = function () {
+    var qs = OPS.filter(function (o) { return o.q.trim(); });
+    if (!qs.length) { toast("Écris d'abord une question avec « Poser une question »."); return; }
+    var txt = DATA.society + " — relevé de " + DATA.monthLabel + "\n\n" + qs.map(function (o) { return "• " + o.piece + " · " + o.d + " · " + o.t + " · " + eur(o.a, o.a > 0) + "\n  " + o.q.trim(); }).join("\n\n");
+    copy(txt, function () { toast(qs.length + (qs.length > 1 ? " questions copiées" : " question copiée") + ", prêtes à coller dans un mail"); });
+  };
+
+  renderHead(); renderRows(); renderDetail();
+})();
+</script>
+</body>
+</html>
