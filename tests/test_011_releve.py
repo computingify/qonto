@@ -275,7 +275,7 @@ class Comptes(unittest.TestCase):
             with self.subTest(category=category):
                 proposal = self.propose(tx(1, "debit", 1000, "X", 3, 0, category=category))
                 self.assertRegex(proposal["acct"], r"^\d{8}$")
-                self.assertEqual(proposal["why"], "")
+                self.assertEqual(proposal["why"], releve.AMBIGUOUS_DEBITS.get(category, ""))
                 self.assertTrue(proposal["lbl"].endswith("· PCG"))
 
     def test_categories_generales_a_verifier(self):
