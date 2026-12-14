@@ -192,9 +192,9 @@ GuestFlow, pour automatiser au maximum.
   ordre de date (règle d'Adrien, 14/12/2026). La ligne est sûre si ce compte
   représente au moins 90 % des imputations passées de ce tiers.
 - **Doublons** (arbitrage 10) : ACD ne détecte pas les doublons. F2 démarre
-  avec **janvier 2027** : c'est le premier mois exporté en FEC, et jusqu'à
-  décembre 2026 rien ne change. L'app garde la trace des mois exportés et
-  refuse d'en refaire un sans le dire en rouge.
+  avec **décembre 2026** (envoyé début janvier 2027) : c'est le premier mois
+  exporté en FEC, et jusqu'à novembre 2026 rien ne change (Adrien, 14/12/2026). L'app garde la trace des mois
+  exportés et refuse d'en refaire un sans le dire en rouge.
 
 #### La banque : comment chaque ligne est imputée
 
@@ -353,6 +353,6 @@ Tranchés le 14/12/2026 :
    dans un FEC zippé avec les justificatifs.
 9. (F2) Tiers nouveau : **code déduit de la logique du cabinet**, signalé
    « Nouveau compte » dans le relevé et « (nouveau compte) » dans le FEC.
-10. (F2) Doublons : F2 **démarre avec janvier 2027**.
+10. (F2) Doublons : F2 **démarre avec décembre 2026**, envoyé début janvier 2027.
 11. (F2) Route des ventes GuestFlow : **oui**, réalisée dans une session
     GuestFlow à partir du prompt fourni le 14/12/2026.

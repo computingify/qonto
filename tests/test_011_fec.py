@@ -353,8 +353,8 @@ def test_guestflow_sales_become_the_solio_sales_journal(tmp_path):
 # ---------------------------------------------------------------------------------------------------------------------
 
 def test_start_date_gate():
-    assert not fec.active(2026, 12) and not fec.active(2026, 1)
-    assert fec.active(2027, 1) and fec.active(2027, 2) and fec.active(2028, 1)
+    assert not fec.active(2026, 11) and not fec.active(2026, 1)
+    assert fec.active(2026, 12) and fec.active(2027, 1) and fec.active(2027, 2) and fec.active(2028, 1)
 
 
 def test_reexport_of_a_month_is_refused(tmp_path):
@@ -481,7 +481,7 @@ def test_statement_uses_the_restyled_template_with_fec_imputation(tmp_path):
 
 
 def test_statement_without_planner_keeps_the_f1_template(tmp_path):
-    path = releve.produce("solio", 2026, 12, str(tmp_path / "out"), january_transactions()[:1], {})
+    path = releve.produce("solio", 2026, 11, str(tmp_path / "out"), january_transactions()[:1], {})
     text = open(path, encoding="utf-8").read()
     assert 'class="acd"' not in text and '"fec"' not in text
 
@@ -508,9 +508,9 @@ def drop_fec(tmp_path, society="solio"):
     (folder / "cabinet.txt").write_bytes(fec_bytes(bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE")))
 
 
-def test_nothing_changes_before_january_2027(tmp_path, monkeypatch):
+def test_nothing_changes_before_december_2026(tmp_path, monkeypatch):
     drop_fec(tmp_path)
-    for year, month in ((2026, 11), (2026, 12)):
+    for year, month in ((2026, 10), (2026, 11)):
         planner, report = prepare(tmp_path, monkeypatch, year=year, month=month)
         assert planner is None and not report.errors and not report.warnings
 

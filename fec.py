@@ -23,7 +23,7 @@ import zipfile
 
 import releve
 
-START = (2027, 1)                      # arbitrage 10 : premier mois exporté en FEC
+START = (2026, 12)                     # arbitrage 10 : premier mois exporté en FEC
 FEC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fec")    # dossier ignoré par git
 EXPORTS_FILE = "exports.json"
 BANK = releve.BANK_ACCOUNT             # 51200000
@@ -49,7 +49,7 @@ class FecError(Exception):
 # --- Date de départ, mois déjà exportés (arbitrage 10) ----------------------------------------------------------------
 
 def active(year, month):
-    """F2 est active à partir de janvier 2027 ; jusqu'à décembre 2026 rien ne change."""
+    """F2 est active à partir de décembre 2026 ; jusqu'à novembre 2026 rien ne change."""
     return (year, month) >= START
 
 
