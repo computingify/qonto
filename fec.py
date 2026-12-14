@@ -488,7 +488,7 @@ class Planner:
                 grouped[code] = {"cents": 0, "name": allocation.get("client"), "ref": None}
                 order.append(code)
             grouped[code]["cents"] += allocation["amountCents"]
-            number = (allocation.get("invoice") or {}).get("number")
+            number = (allocation.get("invoice") or {}).get("number") or allocation.get("paymentId")
             grouped[code]["ref"] = grouped[code]["ref"] or number
         lines, states = [], []
         for code in order:
@@ -730,6 +730,7 @@ class Planner:
             entry = {"journal": "VT", "date": _fec_iso(sale.get("date")) or datetime.date(self.year, self.month, 1),
                      "piece": str(sale.get("piece") or ""), "lib": upper_name(sale.get("label") or sale.get("piece")),
                      "lines": lines, "txid": None, "op": None, "invoice": sale.get("invoiceNumber"),
+                     "paymentIds": list(sale.get("paymentIds") or []),
                      "pdf_bytes": _sale_pdf(sale), "pdf": ""}
             try:
                 self._check_balanced(entry)
@@ -744,6 +745,8 @@ class Planner:
         for entry in self.entries:
             if entry["journal"] == "VT":
                 sales[entry.get("invoice") or entry["piece"]] = entry
+                for payment in entry.get("paymentIds") or ():
+                    sales[payment] = entry
         for ref, cps in refs.items():
             entry = sales.get(ref)
             if not entry:
@@ -870,6 +873,8 @@ def _fec_iso(text):
 
 def _sale_pdf(sale):
     pdf = sale.get("pdf")
+    if isinstance(pdf, (bytes, bytearray)):
+        return bytes(pdf)
     if isinstance(pdf, dict) and pdf.get("base64"):
         try:
             return base64.b64decode(pdf["base64"], validate=True)

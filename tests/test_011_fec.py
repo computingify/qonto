@@ -376,13 +376,36 @@ def test_exports_file_is_not_read_as_a_fec(tmp_path):
 
 
 class Response:
-    def __init__(self, status, payload=None):
-        self.status_code, self._payload, self.text = status, payload, ""
+    def __init__(self, status, payload=None, content=b""):
+        self.status_code, self._payload, self.text, self.content = status, payload, "", content
 
     def json(self):
         if self._payload is None:
             raise ValueError
         return self._payload
+
+
+def test_sales_contract_maps_entries_client_and_pdf():
+    config = {"url": "https://gf.example.test", "key": "k", "secret": "s"}
+    payload = {"version": 1, "month": "2027-01", "entries": [{
+        "pieceRef": "F-001", "date": "2027-01-08", "label": "Sejour Exemple",
+        "client": {"account": "CEXEMPL", "label": "EXEMPLE Paul"}, "reservationId": "r1", "paymentIds": ["p1"],
+        "lines": [{"account": "411", "aux": "CEXEMPL", "debitCents": 11000, "creditCents": 0},
+                  {"account": "70600000", "aux": None, "debitCents": 0, "creditCents": 11000}],
+        "invoice": {"number": "F-001", "hasPdf": True}}]}
+    urls = []
+
+    def http_get(url, headers, timeout):
+        urls.append(url)
+        if url.endswith("/pdf"):
+            return Response(200, content=b"%PDF-1.4 test")
+        return Response(200, payload)
+    sale = guestflow.fetch_sales(config, 2027, 1, http_get=http_get, now_ms=1)["sales"][0]
+    assert urls[1].endswith("/connector/accounting/v1/sales/F-001/pdf")
+    assert sale["piece"] == "F-001" and sale["invoiceNumber"] == "F-001" and sale["paymentIds"] == ["p1"]
+    assert sale["lines"][0] == {"account": "411", "aux": "CEXEMPL", "auxLabel": "EXEMPLE Paul",
+                                "debitCents": 11000, "creditCents": 0}
+    assert sale["lines"][1]["auxLabel"] == "" and sale["pdf"] == b"%PDF-1.4 test"
 
 
 def test_sales_route_absent_is_a_clean_error():
@@ -401,14 +424,14 @@ def test_sales_route_signed_and_validated():
 
     def http_get(url, headers, timeout):
         seen.update(url=url, headers=headers)
-        return Response(200, {"version": 1, "month": "2027-01", "sales": []})
+        return Response(200, {"version": 1, "month": "2027-01", "entries": []})
     assert guestflow.fetch_sales(config, 2027, 1, http_get=http_get, now_ms=1)["sales"] == []
     assert seen["url"].endswith("/connector/accounting/v1/sales?month=2027-01")
     assert seen["headers"]["X-Accounting-Signature"]
     with pytest.raises(guestflow.GuestFlowError):
-        guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(200, {"version": 2, "sales": []}))
+        guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(200, {"version": 2, "entries": []}))
     with pytest.raises(guestflow.GuestFlowError):
-        guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(200, {"version": 1, "month": "2027-02", "sales": []}))
+        guestflow.fetch_sales(config, 2027, 1, http_get=lambda *a, **k: Response(200, {"version": 1, "month": "2027-02", "entries": []}))
 
 
 # ---------------------------------------------------------------------------------------------------------------------

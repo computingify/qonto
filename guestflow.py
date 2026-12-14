@@ -24,7 +24,7 @@ import html
 import json
 import os
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import requests
 
@@ -146,9 +146,11 @@ def fetch_receipts(config, year, month, http_get=None, now_ms=None):
 def fetch_sales(config, year, month, http_get=None, now_ms=None):
     """
     Ventes du mois pour le FEC (spec 011, F2) : `GET /connector/accounting/v1/sales?month=AAAA-MM`, même signature que
-    les encaissements. Contrat v1 : {version: 1, month, sales: [{piece, date, label, invoiceNumber, lines: [{account,
-    aux, auxLabel, debitCents | creditCents}], pdf: {name, base64} | null}]}. Route absente (404), injoignable ou
-    illisible : GuestFlowError, le FEC sort alors sans le journal VT de SOLIO.
+    les encaissements. Contrat v1 (prompt GuestFlow du 14/12/2026) : {version: 1, month, entries: [{pieceRef, date,
+    label, client: {account, label}, reservationId, paymentIds: [...], lines: [{account, aux, debitCents, creditCents}],
+    invoice: {number, hasPdf} | null}]}. Le PDF d'une facture se lit sur `GET /connector/accounting/v1/sales/<pieceRef>/pdf`.
+    Renvoie {"sales": [...]} au format interne du FEC. Route absente (404), injoignable ou illisible : GuestFlowError,
+    le FEC sort alors sans le journal VT de SOLIO.
     """
     http_get = http_get or requests.get
     path = f"{SALES_PATH}?month={month_param(year, month)}"
@@ -174,9 +176,43 @@ def fetch_sales(config, year, month, http_get=None, now_ms=None):
         raise GuestFlowError("Réponse GuestFlow illisible", "JSON invalide")
     if not isinstance(data, dict) or data.get("version") != CONTRACT_VERSION:
         raise GuestFlowError("Version du contrat des ventes inconnue", f"version {data.get('version') if isinstance(data, dict) else '?'}")
-    if data.get("month") != month_param(year, month) or not isinstance(data.get("sales"), list):
-        raise GuestFlowError("Réponse des ventes inattendue", "mois ou liste des ventes incorrects")
-    return data
+    if data.get("month") != month_param(year, month) or not isinstance(data.get("entries"), list):
+        raise GuestFlowError("Réponse des ventes inattendue", "mois ou liste des écritures incorrects")
+    sales = []
+    for entry in data["entries"]:
+        if not isinstance(entry, dict):
+            raise GuestFlowError("Réponse des ventes inattendue", "écriture illisible")
+        client = entry.get("client") or {}
+        invoice = entry.get("invoice") or {}
+        lines = []
+        for line in entry.get("lines") or []:
+            aux = line.get("aux") or ""
+            lines.append({"account": line.get("account"), "aux": aux,
+                          "auxLabel": (client.get("label") or "") if aux and aux == client.get("account") else "",
+                          "debitCents": int(line.get("debitCents") or 0), "creditCents": int(line.get("creditCents") or 0)})
+        pdf = None
+        if invoice.get("hasPdf") and entry.get("pieceRef"):
+            pdf = fetch_sale_pdf(config, entry["pieceRef"], http_get=http_get, now_ms=now_ms)
+        sales.append({"piece": entry.get("pieceRef") or "", "date": entry.get("date"), "label": entry.get("label") or "",
+                      "invoiceNumber": invoice.get("number"), "paymentIds": list(entry.get("paymentIds") or []),
+                      "lines": lines, "pdf": pdf})
+    return {"version": data["version"], "month": data["month"], "sales": sales}
+
+
+def fetch_sale_pdf(config, piece_ref, http_get=None, now_ms=None):
+    """PDF d'une facture de vente ; None si GuestFlow ne le rend pas (la vente reste dans le FEC, sans pièce jointe)."""
+    http_get = http_get or requests.get
+    path = f"{SALES_PATH}/{quote(str(piece_ref), safe='')}/pdf"
+    timestamp = int(now_ms if now_ms is not None else time.time() * 1000)
+    try:
+        response = http_get(config["url"].rstrip("/") + path, headers=request_headers(config, path, timestamp),
+                            timeout=TIMEOUT_SECONDS)
+    except requests.RequestException:
+        return None
+    content = getattr(response, "content", b"") or b""
+    if response.status_code != 200 or not content.startswith(b"%PDF"):
+        return None
+    return content
 
 
 def _snippet(response):
