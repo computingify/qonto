@@ -386,7 +386,8 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
     planned = None
     if planner:
         try:
-            planned = planner.plan(ordered, [f"BQ-{code}-{n:03d}" for n in range(1, len(ordered) + 1)], attachments)
+            planned = planner.plan(ordered, planner.bank_pieces(len(ordered), code), attachments)
+            planner.prepare()                  # PieceRef et PDF du FEC figés avant le rendu : le relevé montre ce que le zip contient
         except Exception as e:      # jamais bloquant : le relevé sort sans imputation, l'appelant signale l'échec
             planner.failure = f"{type(e).__name__}: {e}"
             planner = None
@@ -435,7 +436,9 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
         if planned is not None:
             op = planned[index - 1]
             entry["st"] = op["state"]
-            entry["ent"] = [fec_entry(e, labels) for e in op["entries"]]
+            entry["ent"] = [fec_entry(e, labels, planner.piece_ref(e)) for e in op["entries"]]
+            if op["entries"]:
+                entry["piece"] = planner.piece_ref(op["entries"][0])
             entry["pdfs"] = op["pdfs"]
             entry["cplt"] = (entry["pay"] if not entry.get("gf") else f"{len(entry['gf'])} client(s)").upper()
         ops.append(entry)
@@ -465,9 +468,9 @@ def build_model(society, year, month, transactions, attachments=None, left_ids=N
     return result
 
 
-def fec_entry(entry, labels):
+def fec_entry(entry, labels, piece=None):
     """Une écriture générée pour le relevé : lignes [compte, auxiliaire, intitulé, débit, crédit, lettre, nouveau]."""
-    return {"j": entry["journal"], "dt": entry["date"].strftime("%d/%m"), "piece": entry["piece"], "lib": entry["lib"],
+    return {"j": entry["journal"], "dt": entry["date"].strftime("%d/%m"), "piece": piece or entry["piece"], "lib": entry["lib"],
             "lines": [[l["compte"], l["aux"], l["auxlib"] or l["complib"] or labels.get(l["compte"], ""), l["debit"],
                        l["credit"], l.get("let") or "", bool(l.get("new"))] for l in entry["lines"]]}
 

@@ -126,8 +126,8 @@ def run(society, year, month, out_dir, *, ledger, transactions, history=None, at
     earlier = [t for t in unique if (releve.month_of(t) or (9999, 0)) < (year, month) and releve._balance(t) is not None]
     ordered = releve.order_ties(month_ops, releve.closing_balance(earlier))
     code = f"{year % 100:02d}{month:02d}"
-    planner.plan(ordered, [f"BQ-{code}-{n:03d}" for n in range(1, len(ordered) + 1)], attachments or {})
-    anomalies = fec.validate_fec(planner.fec_bytes(), planner.dialect, year, month)
+    planner.plan(ordered, planner.bank_pieces(len(ordered), code), attachments or {})
+    anomalies = fec.validate_fec(planner.fec_bytes(), planner.dialect, year, month, ledger.aux)
     path = ""
     if not anomalies:
         path = planner.write(out_dir, siren)

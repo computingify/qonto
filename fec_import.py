@@ -218,8 +218,40 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def name_closing(name):
+    """Date de clôture AAAAMMJJ lue dans un nom (`…FEC<AAAAMMJJ>…`), ou None si absente ou impossible."""
+    match = CLOSING_PATTERN.search(str(name or ""))
+    if not match:
+        return None
+    try:
+        datetime.datetime.strptime(match.group(1), "%Y%m%d")
+    except ValueError:
+        return None
+    return match.group(1)
+
+
+def exercise_closing(name, data):
+    """Clôture d'un exercice, la même partout : celle du nom, sinon la date de la dernière écriture ; None si le fichier
+    n'est pas un FEC lisible."""
+    closing = name_closing(name)
+    if closing:
+        return closing
+    last = last_entry(data)
+    return last[0].strftime("%Y%m%d") if last else None
+
+
+def last_entry(data):
+    """(date de la dernière écriture, nombre d'écritures) d'un FEC (octets), ou None s'il est illisible."""
+    try:
+        info = analyse(data)
+    except Exception:
+        return None
+    return info["last_date"], info["entries"]
+
+
 def stored_files(society, base=None):
-    """[{path, name, sha256, closing, size, mtime}] des FEC rangés pour la société."""
+    """[{path, name, sha256, closing, data, mtime}] des FEC rangés pour la société ; `closing` est None pour un fichier
+    qui n'est pas un FEC reconnu (il est alors ignoré par l'onglet)."""
     folder = society_dir(society, base)
     out = []
     if not os.path.isdir(folder):
@@ -230,8 +262,7 @@ def stored_files(society, base=None):
             continue
         with open(path, "rb") as handle:
             data = handle.read()
-        match = CLOSING_PATTERN.search(name)
-        out.append({"path": path, "name": name, "sha256": _sha(data), "closing": match.group(1) if match else None,
+        out.append({"path": path, "name": name, "sha256": _sha(data), "closing": exercise_closing(name, data),
                     "data": data, "mtime": datetime.date.fromtimestamp(os.path.getmtime(path)).isoformat()})
     return out
 
@@ -283,7 +314,7 @@ def import_files(items, today=None, sirens=None, base=None):
 
 def _summary(results):
     count = lambda *s: sum(1 for r in results if r["status"] in s)
-    done, same, refused = count("imported", "replaced"), count("duplicate"), count("refused")
+    done, same, refused = count("imported", "replaced"), count("duplicate"), count("refused", "older")
     parts = []
     if done:
         parts.append(f"{done} FEC importé{'s' if done > 1 else ''}")
@@ -317,12 +348,19 @@ def _import_one(shown, member, content, today, by_siren, register, base):
     stored = stored_files(society, base)
     same = next((f for f in stored if f["sha256"] == sha), None)
     if same:
+        canon = os.path.join(society_dir(society, base), canonical_name(siren, same["closing"]))
+        if same["closing"] and same["path"] != canon and not os.path.exists(canon):   # nom hors norme : ramené au canonique
+            os.replace(same["path"], canon)
         first = _first_import(register, sha) or _received(same, register, society)
         return {"name": shown, "status": "duplicate", "society": society, "closing": closing, **_counts(info),
                 "first_import": first,
                 "detail": f"déjà importé le {fmt_date(first)}, rien à faire"}
     target = os.path.join(society_dir(society, base), canonical_name(siren, closing))
     old = [f for f in stored if f["closing"] == closing or f["path"] == target]
+    newest = max((last_entry(f["data"]) for f in old if last_entry(f["data"])), default=None, key=lambda v: (v[0], v[1]))
+    if newest and (info["last_date"], info["entries"]) < newest:
+        return _refuse(shown, f"version plus ancienne que celle déjà rangée (dernière écriture {newest[0].strftime('%d/%m/%Y')})",
+                       society, closing) | {"status": "older"}
     was = _received(old[0], register, society) if old else None
     _atomic_write(target, content)
     for file in old:
@@ -368,11 +406,12 @@ def state(today=None, sirens=None, base=None):
             meta = register["files"].get(society, {}).get(file["sha256"]) or {}
             entries, third = meta.get("entries"), meta.get("third_parties")
             closing = file["closing"]
-            if entries is None or closing is None:
+            if closing is None:
+                continue                                   # pas un FEC (notes.pdf, Thumbs.db…) : jamais dans l'onglet
+            if entries is None:
                 try:
                     info = analyse(file["data"])
                     entries, third = info["entries"], info["third_parties"]
-                    closing = closing or info["last_date"].strftime("%Y%m%d")
                 except ImportRefused:
                     entries, third = 0, 0
             exercises.append({"closing": closing, "closing_label": fmt_closing(closing), "received": _received(file, register, society),
@@ -404,13 +443,7 @@ def remove_exercise(society, closing, today=None, base=None):
     register = read_register(base)
     removed = False
     for file in stored_files(society, base):
-        file_closing = file["closing"]
-        if file_closing is None:
-            try:
-                file_closing = analyse(file["data"])["last_date"].strftime("%Y%m%d")
-            except ImportRefused:
-                continue
-        if file_closing == closing:
+        if file["closing"] == closing:
             os.remove(file["path"])
             register["files"].get(society, {}).pop(file["sha256"], None)
             removed = True

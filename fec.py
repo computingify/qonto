@@ -33,7 +33,6 @@ SALES_ACCOUNT, SALES_VAT_ACCOUNT = "70600000", "44571200"
 SURE_SHARE = 0.9                       # un compte est sûr s'il pèse au moins 90 % des imputations passées du tiers
 MATCH_DAYS = 7
 CODE_MAX = 13
-PIECE_MIN = 11                         # longueur de « BQ-AAMM-NNN » : plancher de la longueur de PieceRef apprise
 SUFFIX_VERIF, SUFFIX_NEW = " (à vérifier)", " (nouveau compte)"
 FEC_COLUMNS = ["JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "CompteNum", "CompteLib", "CompAuxNum",
                "CompAuxLib", "PieceRef", "PieceDate", "EcritureLib", "Debit", "Credit", "EcritureLet", "DateLet",
@@ -202,6 +201,9 @@ def parse_fec(data):
 def _fec_date(text):
     """Date d'un FEC du cabinet : AAAAMMJJ, ou la forme d'un autre export (JJ/MM/AAAA, AAAA-MM-JJ, JJ-MM-AAAA)."""
     text = str(text).strip()
+    stamped = re.fullmatch(r"(\d{8})(?:[ T]?\d{2}:?\d{2}(?::?\d{2})?)", text)      # AAAAMMJJ suivi d'une heure
+    if stamped:
+        text = stamped.group(1)
     if re.fullmatch(r"\d{8}", text) or not text:
         formats = ("%Y%m%d", "%d%m%Y")
     else:
@@ -346,7 +348,7 @@ def detect_dialect(data):
     dialect.tier_length = _most_common(tier, None)
     dialect.aux_max = max([len(x) for x in column("CompAuxNum") if x] + [CODE_MAX])    # jamais sous les 13 de la règle
     observed = max([len(p) for p in column("PieceRef")] or [0])
-    dialect.piece_max = max(observed, PIECE_MIN) if observed else None       # jamais sous nos « BQ-AAMM-NNN » (11)
+    dialect.piece_max = observed or None              # la limite apprise est respectée : l'outil raccourcit ses pièces
     return dialect
 
 
@@ -541,6 +543,7 @@ class Planner:
         self.failure = ""                              # erreur du planificateur : le relevé retombe sur F1, pas de FEC
         self.blocked = ""                              # mois déjà exporté : relevé imputé, mais aucun zip FEC
         self._labels = {}
+        self._pdf_cache = self._pdf_error = None
         self.pieces_pdf = {}                           # nom de PDF (<PieceRef>.pdf) -> justificatifs Qonto, dans l'ordre
 
     # -- codes ----------------------------------------------------------------------------------------------------------
@@ -775,6 +778,18 @@ class Planner:
         n = self.letters - 1
         return chr(65 + (n // 26) % 26) + chr(65 + n % 26)
 
+    def bank_pieces(self, count, code):
+        """N° de pièce des `count` opérations du mois (`code` = AAMM) : BQ-AAMM-NNN, raccourci (BQAAMMNNN, BQMMNNN, BQNNN) si
+        les PieceRef du cabinet sont plus courtes ; FecError s'il n'y a pas de place pour numéroter les opérations."""
+        limit = self.dialect.piece_max
+        width = max(3, len(str(count)))
+        forms = (f"BQ-{code}-{{:0{width}d}}", f"BQ{code}{{:0{width}d}}", f"BQ{code[2:]}{{:0{width}d}}", f"BQ{{:0{width}d}}")
+        for form in forms:
+            if not limit or len(form.format(count)) <= limit:
+                return [form.format(n) for n in range(1, count + 1)]
+        raise FecError(f"les pièces du cabinet font au plus {limit} caractères : impossible de numéroter {count} "
+                       f"opération{'s' if count > 1 else ''} du mois (BQ + {width} chiffres au minimum)")
+
     def plan(self, ordered, pieces, attachments):
         """
         Imputation et écritures de chaque opération du mois. `ordered` : transactions dans l'ordre du relevé,
@@ -784,8 +799,15 @@ class Planner:
         self.entries, self.ops = [], []
         sale_refs = {}
         overlays = []
+        self._pdf_cache = self._pdf_error = None
         for transaction, piece in zip(ordered, pieces):
             cents = releve.signed_cents(transaction)
+            if cents == 0:                                 # jamais de ligne nulle dans le FEC : l'opération reste au relevé
+                line = _line(WAITING, 0, complib="Compte d'attente")
+                self.ops.append({"txid": transaction.get("id"), "state": "verif", "lines": [line], "entries": [], "pdfs": [],
+                                 "gf": False, "skipped": True, "why": "Opération de 0 € : non exportée dans le FEC."})
+                overlays.append(self.ops[-1])
+                continue
             imputation = self.impute(transaction, cents)
             when = _value_date(transaction) or datetime.date(self.year, self.month, 1)
             name = upper_name(third_name(transaction)) or "OPERATION"
@@ -801,6 +823,7 @@ class Planner:
                 cp["new"] = bool(line.get("new")) or (imputation["state"] == "new" and bool(line["aux"]))
                 counterparts.append(cp)
                 bank["lines"].append(cp)
+            self._prune(bank)
             self._check_balanced(bank)
             purchase, doubt = self._purchase(transaction, cents, piece, when, name, imputation, counterparts)
             if doubt and imputation["state"] == "sure":
@@ -825,7 +848,7 @@ class Planner:
         self._letter_sales(sale_refs)
         for op, transaction, piece in zip(self.ops, ordered, pieces):
             records = self.attachments.get(transaction.get("id")) or []
-            if records:                                    # un seul PDF par pièce : plusieurs justificatifs y sont fusionnés
+            if records and op["entries"]:                                    # un seul PDF par pièce : plusieurs justificatifs y sont fusionnés
                 name = self._ref(piece) + ".pdf"
                 op["pdfs"].append(name)
                 self.pieces_pdf[name] = list(records)
@@ -838,6 +861,12 @@ class Planner:
     def _entry_line(compte, complib, side, cents, aux="", auxlib=""):
         return {"compte": compte, "complib": complib or "", "aux": aux, "auxlib": auxlib,
                 "debit": cents if side == "debit" else 0, "credit": cents if side == "credit" else 0, "let": "", "new": False}
+
+    @staticmethod
+    def _prune(entry):
+        """Retire d'une écriture les lignes sans débit ni crédit (jamais de ligne nulle dans le FEC)."""
+        entry["lines"] = [l for l in entry["lines"] if l["debit"] or l["credit"]]
+        return entry
 
     @staticmethod
     def _check_balanced(entry):
@@ -878,6 +907,7 @@ class Planner:
             lines.append(self._entry_line(vats[0]["compte"], vats[0]["complib"], "debit", vat))
         entry = {"journal": "AC", "date": when, "piece": piece, "lib": name, "lines": lines,
                  "txid": transaction.get("id"), "op": len(self.ops)}
+        self._prune(entry)
         self._check_balanced(entry)
         letter = self._next_letter()
         supplier["let"] = letter
@@ -893,7 +923,7 @@ class Planner:
             if invoice.get("status") in ("canceled", "cancelled", "draft"):
                 continue
             ttc = invoice.get("_ttc")
-            if ttc is None:
+            if not ttc:                                    # sans montant ou à 0 € : aucune écriture de vente
                 continue
             vat = min(max(money_cents(invoice.get("vat_amount")) or 0, 0), ttc)
             code, auxlib, state = self._client_for_invoice(invoice)
@@ -909,11 +939,14 @@ class Planner:
             entry = {"journal": "VT", "date": issue, "piece": str(invoice.get("number") or ""),
                      "lib": upper_name(f"{invoice.get('number')} {auxlib}") + suffix, "lines": lines, "txid": None, "op": None,
                      "pdf_bytes": invoice.get("pdf"), "pdf": ""}
+            self._prune(entry)
             self._check_balanced(entry)
             self.entries.append(entry)
         for sale in self.sales:
             lines = []
             for l in sale.get("lines") or []:
+                if not int(l.get("debitCents") or l.get("creditCents") or 0):
+                    continue                               # ligne de vente à 0 : jamais écrite
                 account = str(l.get("account"))
                 line = self._entry_line(account, l.get("label") or self._account_label(account),
                                         "debit" if l.get("debitCents") else "credit",
@@ -925,6 +958,8 @@ class Planner:
                 else:
                     line["auxlib"] = line["auxlib"] or self.knowledge.ledger.aux.get(line["aux"], "")
                 lines.append(line)
+            if not lines:
+                continue                                   # vente sans aucune ligne non nulle : rien à écrire
             suffix = SUFFIX_NEW if any(l["new"] for l in lines) else ""
             entry = {"journal": "VT", "date": _fec_iso(sale.get("date")) or datetime.date(self.year, self.month, 1),
                      "piece": str(sale.get("piece") or ""), "lib": upper_name(sale.get("label") or sale.get("piece")) + suffix,
@@ -1031,7 +1066,30 @@ class Planner:
 
     def _pdfs(self):
         """{<PieceRef>.pdf: octets} : un seul PDF par pièce, ses justificatifs fusionnés dans l'ordre. Un justificatif
-        illisible ou non convertible est écarté avec un avertissement (il reste dans le relevé HTML)."""
+        illisible ou non convertible est écarté avec un avertissement (il reste dans le relevé HTML). Calculé une seule
+        fois : le relevé et le zip lisent le même résultat (`prepare`)."""
+        if self._pdf_error is not None:
+            raise self._pdf_error
+        if self._pdf_cache is None:
+            try:
+                self._pdf_cache = self._build_pdfs()
+            except FecError as e:
+                self._pdf_error = e
+                raise
+        return self._pdf_cache
+
+    def prepare(self):
+        """Fige les PieceRef et l'ensemble des PDF avant le rendu du relevé : il montre ce que le zip contiendra. Une erreur
+        (fusion impossible) n'est pas levée ici : `write()` la lèvera."""
+        try:
+            pdfs = self._pdfs()
+        except FecError:
+            return {}
+        for op in self.ops:
+            op["pdfs"] = [name for name in op["pdfs"] if name in pdfs]
+        return pdfs
+
+    def _build_pdfs(self):
         self._assign_refs()
         out = {}
         for name, records in self.pieces_pdf.items():
@@ -1122,7 +1180,7 @@ class Planner:
     def check(self, data=None):
         """Contrôle de conformité du FEC du mois (A47 A-1) : lève FecError, avec la ligne fautive, au moindre écart."""
         data = data if data is not None else self.fec_bytes()
-        anomalies = validate_fec(data, self.dialect, self.year, self.month)
+        anomalies = validate_fec(data, self.dialect, self.year, self.month, self.knowledge.ledger.aux)
         if anomalies:
             shown = " ; ".join(f"ligne {n} : {m}" if n else m for n, m in anomalies[:5])
             more = f" (+ {len(anomalies) - 5} autre(s))" if len(anomalies) > 5 else ""
@@ -1191,12 +1249,14 @@ def fec_amount(cents):
 REQUIRED = ("JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "CompteNum", "CompteLib", "PieceRef", "PieceDate",
             "EcritureLib", "ValidDate")
 PIECE_PATTERN = re.compile(r"^[A-Za-z0-9-]+$")
-AUX_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
+AUX_PATTERN = re.compile(r"^[A-Za-z0-9]+$")          # alphabet des codes créés par l'outil
 
 
-def validate_fec(data, dialect, year=None, month=None):
-    """Anomalies d'un FEC (octets), au format du dialecte : liste de (n° de ligne, message), vide si conforme."""
+def validate_fec(data, dialect, year=None, month=None, known_aux=()):
+    """Anomalies d'un FEC (octets), au format du dialecte : liste de (n° de ligne, message), vide si conforme.
+    `known_aux` : codes déjà présents dans les FEC du cabinet, acceptés tels quels (même hors de l'alphabet de l'outil)."""
     problems = []
+    known_aux = set(known_aux)
 
     def bad(line_no, message, rec=None):
         where = f" [{rec.get('JournalCode', '')} {rec.get('PieceRef', '')} « {rec.get('EcritureLib', '')[:30]} »]" if rec else ""
@@ -1251,8 +1311,12 @@ def validate_fec(data, dialect, year=None, month=None):
             bad(number, f"CompteNum « {rec['CompteNum']} » non numérique", rec)
         if bool(rec["CompAuxNum"]) != bool(rec["CompAuxLib"]):
             bad(number, "CompAuxNum et CompAuxLib vont ensemble", rec)
-        if rec["CompAuxNum"] and (not AUX_PATTERN.match(rec["CompAuxNum"]) or len(rec["CompAuxNum"]) > dialect.aux_max):
-            bad(number, f"CompAuxNum « {rec['CompAuxNum']} » : lettres et chiffres, {dialect.aux_max} caractères au plus", rec)
+        aux = rec["CompAuxNum"]
+        if aux and aux in known_aux:
+            if re.search(r"[\t\r\n]", aux) or dialect.sep in aux:
+                bad(number, f"CompAuxNum « {aux} » : séparateur ou saut de ligne interdit", rec)
+        elif aux and (not AUX_PATTERN.match(aux) or len(aux) > dialect.aux_max):
+            bad(number, f"CompAuxNum « {aux} » : lettres et chiffres, {dialect.aux_max} caractères au plus", rec)
         if bool(rec["EcritureLet"]) != bool(rec["DateLet"]):
             bad(number, "EcritureLet et DateLet vont ensemble", rec)
         if rec["Montantdevise"] or rec["Idevise"]:

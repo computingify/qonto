@@ -186,8 +186,9 @@ def test_remove_exercise_deletes_the_file_and_logs_it(tmp_path):
 def test_legacy_file_with_another_name_is_replaced_by_closing_date(tmp_path):
     folder = tmp_path / "fec" / "solio"
     folder.mkdir(parents=True)
-    (folder / "cabinet_FEC20250930_v1.txt").write_bytes(fec_file([line("BQ", 3, "20251107", "51200000", debit="1,00"), line("BQ", 3, "20251107", "47100000", credit="1,00")]))
-    result = run([("915345678FEC20250930.txt", fec_file())], tmp_path)
+    (folder / "cabinet_FEC20250930_v1.txt").write_bytes(fec_file())
+    newer = fec_file([line("BQ", 3, "20251107", "51200000", debit="1,00"), line("BQ", 3, "20251107", "47100000", credit="1,00")])
+    result = run([("915345678FEC20250930.txt", newer)], tmp_path)
     assert status(result) == "replaced"
     assert stored(tmp_path, "solio") == ["915345678FEC20250930.txt"]
 
@@ -239,3 +240,58 @@ def test_routes_import_state_and_remove(tmp_path, monkeypatch):
     assert client.post("/api/fec/remove", json={"society": "solio", "closing": "20990101"}).status_code == 404
     removed = client.post("/api/fec/remove", json={"society": "solio", "closing": "20250930"})
     assert removed.status_code == 200 and removed.get_json()["state"]["societies"][2]["exercises"] == []
+
+
+# --- Revue : fichiers hors FEC, ancienneté, clôture unique -----------------------------------------------------------
+
+def test_non_fec_files_in_the_folder_never_break_state_import_or_removal(tmp_path):
+    run([("915345678FEC20250930.txt", fec_file())], tmp_path)
+    folder = tmp_path / "fec" / "solio"
+    (folder / "notes.pdf").write_bytes(b"%PDF")
+    (folder / "Thumbs.db").write_bytes(b"\x00\x01")
+    base = str(tmp_path / "fec")
+    state = fec_import.state(today=TODAY, sirens=SIRENS, base=base)
+    solio = next(s for s in state["societies"] if s["id"] == "solio")
+    assert [e["closing"] for e in solio["exercises"]] == ["20250930"]               # les deux fichiers sont ignorés
+    assert status(run([("915345678FEC20260930.txt", fec_file([line("BQ", 3, "20261107", "51200000", debit="1,00"),
+                                                                   line("BQ", 3, "20261107", "47100000", credit="1,00")]))], tmp_path)) == "imported"
+    assert fec_import.remove_exercise("solio", "20250930", today=TODAY, base=base)
+    assert (folder / "notes.pdf").exists() and (folder / "Thumbs.db").exists()      # jamais touchés
+
+
+def test_an_older_version_of_the_same_exercise_does_not_replace_the_newer_one(tmp_path):
+    older = fec_file()
+    newer = fec_file([line("BQ", 3, "20251107", "51200000", debit="1,00"), line("BQ", 3, "20251107", "47100000", credit="1,00")])
+    run([("915345678FEC20250930.txt", newer)], tmp_path)
+    result = run([("915345678FEC20250930.txt", older)], tmp_path, today=datetime.date(2027, 1, 3))
+    item = result["results"][0]
+    assert item["status"] == "older" and "plus ancienne" in item["detail"] and "07/11/2025" in item["detail"]
+    assert (tmp_path / "fec" / "solio" / "915345678FEC20250930.txt").read_bytes() == newer
+    assert result["summary"] == "1 refusé"
+    # même dernière écriture, moins d'écritures : toujours plus ancien ; plus d'écritures : remplace
+    assert status(run([("915345678FEC20250930.txt", newer)], tmp_path)) == "duplicate"
+
+
+def test_a_stored_file_without_a_name_closing_is_the_same_exercise_everywhere(tmp_path):
+    folder = tmp_path / "fec" / "solio"
+    folder.mkdir(parents=True)
+    base = str(tmp_path / "fec")
+    (folder / "export_cabinet.txt").write_bytes(fec_file())                          # dernière écriture : 06/11/2025
+    assert fec_import.exercise_closing("export_cabinet.txt", fec_file()) == "20251106"
+    assert fec_import.exercise_closing("915345678FEC20250930.txt", b"x") == "20250930"
+    assert fec_import.exercise_closing("notes.pdf", b"%PDF") is None
+    state = fec_import.state(today=TODAY, sirens=SIRENS, base=base)
+    assert [e["closing"] for e in next(s for s in state["societies"] if s["id"] == "solio")["exercises"]] == ["20251106"]
+    newer = fec_file([line("BQ", 3, "20251107", "51200000", debit="1,00"), line("BQ", 3, "20251107", "47100000", credit="1,00")])
+    result = run([("915345678FEC20251106.txt", newer)], tmp_path)                    # même exercice : remplace, pas de doublon
+    assert status(result) == "replaced"
+    assert sorted(os.listdir(folder)) == ["915345678FEC20251106.txt"]
+    assert fec_import.remove_exercise("solio", "20251106", today=TODAY, base=base) and os.listdir(folder) == []
+
+
+def test_identical_content_under_a_non_canonical_name_is_renamed(tmp_path):
+    folder = tmp_path / "fec" / "solio"
+    folder.mkdir(parents=True)
+    (folder / "cabinet_FEC20250930_v1.txt").write_bytes(fec_file())
+    assert status(run([("915345678FEC20250930.txt", fec_file())], tmp_path)) == "duplicate"
+    assert os.listdir(folder) == ["915345678FEC20250930.txt"]

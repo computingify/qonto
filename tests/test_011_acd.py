@@ -3,6 +3,7 @@ blanc. Aucun réseau ; noms, montants et SIREN inventés."""
 
 import datetime
 import io
+import json
 import os
 import sys
 import zipfile
@@ -17,7 +18,7 @@ import getTransactionAttachments as gta  # noqa: E402
 import releve  # noqa: E402
 import status  # noqa: E402
 from test_011_fec import (attachments_for, bank_pair, fec_bytes, fec_line, ledger_from, purchase_ledger,  # noqa: E402
-                          sale_for, tx, valid_pdf)
+                          receipt as fec_receipt, sale_for, tx, valid_pdf)
 
 pypdf = pytest.importorskip("pypdf")
 Image = pytest.importorskip("PIL.Image")
@@ -360,10 +361,10 @@ def test_zip_is_written_atomically(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------------------------------------------------
 
 def november_ledger(tmp_path):
-    lines = (bank_pair(1, "20260915", "FGOOGLE", 816, "GOOGLE", piece="S1")                       # historique : appris
-             + bank_pair(2, "20261105", "FGOOGLE", 1200, "GOOGLE", piece="N1")                     # novembre : identique à l'outil
-             + bank_pair(3, "20261108", "FPEPIN", 4690, "PEPINIERE DUMAS", piece="N2")             # novembre : le cabinet a un autre code
-             + bank_pair(4, "20261112", "FDIVERS", 999, "DIVERS", piece="N3"))                     # novembre : sans opération Qonto
+    lines = (bank_pair(1, "20260915", "FGOOGLE", 816, "GOOGLE", piece="BQ-2609-S01")                       # historique : appris
+             + bank_pair(2, "20261105", "FGOOGLE", 1200, "GOOGLE", piece="BQ-2611-N01")                     # novembre : identique à l'outil
+             + bank_pair(3, "20261108", "FPEPIN", 4690, "PEPINIERE DUMAS", piece="BQ-2611-N02")             # novembre : le cabinet a un autre code
+             + bank_pair(4, "20261112", "FDIVERS", 999, "DIVERS", piece="BQ-2611-N03"))                     # novembre : sans opération Qonto
     return ledger_from(lines, tmp_path)
 
 
@@ -434,3 +435,99 @@ def test_dry_run_reports_anomalies_and_writes_no_zip(tmp_path, monkeypatch):
                             siren="915345678", sales=[sale_for(pieces=(), date="2026-12-03")])
     assert result["anomalies"] and not result["path"] and not (tmp_path / "essai").exists()
     assert "CONFORMITE" in fec_dryrun.report(result, "solio", 2026, 11)
+
+
+# --- Revue : lignes nulles, codes du cabinet, pièces courtes, relevé = zip -----------------------------------------------
+
+def zero_planner(tmp_path, ops, **kwargs):
+    ledger = purchase_ledger(tmp_path)
+    knowledge = fec.learn(ledger, [tx(1, "debit", 816, "Google", when="2026-11-01")])
+    planner = fec.Planner("solio", 2027, 1, knowledge, **kwargs)
+    planner.plan(ops, planner.bank_pieces(len(ops), "2701"), {})
+    return planner
+
+
+def test_zero_euro_operation_stays_out_of_the_fec_but_in_the_statement(tmp_path):
+    ops = [tx(7, "debit", 1200, "Google", when="2027-01-05"), tx(8, "debit", 0, "Frais offerts", when="2027-01-06")]
+    planner = zero_planner(tmp_path, ops)
+    assert planner.ops[1]["entries"] == [] and "0 €" in planner.ops[1]["why"] and planner.ops[1]["state"] == "verif"
+    data = planner.check()                                                           # aucune anomalie
+    assert b"FRAIS OFFERTS" not in data and planner.counts()["verif"] >= 1
+    path = planner.write(str(tmp_path / "out"), "123456789")
+    assert zip_contents(path)
+
+
+def test_null_lines_and_zero_invoices_and_empty_allocation_groups_are_never_emitted(tmp_path):
+    sale = sale_for(pieces=())
+    sale["lines"].append({"account": "44571200", "aux": "", "auxLabel": "", "debitCents": 0, "creditCents": 0})
+    nothing = sale_for(pieces=(), piece="VT-2", total=0)
+    invoice = {"number": "F-0", "issue_date": "2027-01-04", "status": "paid", "total_amount": {"value": "0.00"},
+               "vat_amount": {"value": "0.00"}, "client": {"name": "Zero SARL"}}
+    planner = zero_planner(tmp_path, [tx(7, "debit", 1200, "Google", when="2027-01-05")], sales=[sale, nothing],
+                           invoices=[invoice])
+    assert [e["piece"] for e in planner.entries if e["journal"] == "VT"] == ["VT-1"]
+    assert all(l["debit"] or l["credit"] for e in planner.entries for l in e["lines"])
+    assert planner.check()
+
+
+def test_validator_still_refuses_a_null_line(tmp_path):
+    planner, table = good(tmp_path)
+    table[1][col("Debit")] = table[1][col("Credit")] = b"0,00"
+    assert "ni aucun" in messages(anomalies(planner, table))
+
+
+def test_auxiliary_code_reused_from_the_firm_ledger_is_accepted_as_is(tmp_path):
+    ledger = ledger_from(bank_pair(1, "20261101", "F_GOOGLE", 816, "GOOGLE", piece="BANQUE-2026-001") +
+                         bank_pair(2, "20261102", "F-CASTO", 500, "CASTO", piece="BANQUE-2026-002") +
+                         bank_pair(3, "20261103", "F.X", 300, "XX", piece="BANQUE-2026-003"), tmp_path)
+    knowledge = fec.learn(ledger, [tx(1, "debit", 816, "Google", when="2026-11-01")])
+    planner = fec.Planner("solio", 2027, 1, knowledge)
+    planner.plan([tx(7, "debit", 1200, "Google", when="2027-01-05")], ["BQ-2701-001"], {})
+    data = planner.fec_bytes()
+    assert b"F_GOOGLE" in data
+    assert planner.check() == data
+    assert fec.validate_fec(data, planner.dialect, 2027, 1) != []                    # sans le grand livre : alphabet strict
+    assert fec.validate_fec(data, planner.dialect, 2027, 1, {"F_GOOGLE": "GOOGLE"}) == []
+    tab = data.replace(b"F_GOOGLE", b"F\tGOOGLE")
+    assert fec.validate_fec(tab, planner.dialect, 2027, 1, {"F\tGOOGLE": "x"})       # tabulation jamais acceptée
+
+
+def test_short_firm_piece_refs_shorten_ours_and_fail_clearly_when_nothing_fits(tmp_path):
+    ledger = ledger_from(bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE", piece="BQ2611001"), tmp_path)
+    assert ledger.dialect.piece_max == 9                                             # plus de plancher à 11
+    knowledge = fec.learn(ledger, [tx(1, "debit", 816, "Google", when="2026-11-01")])
+    planner = fec.Planner("solio", 2027, 1, knowledge)
+    ops = [tx(7, "debit", 1200, "Google", when="2027-01-05"), tx(8, "debit", 400, "Google", when="2027-01-06")]
+    pieces = planner.bank_pieces(2, "2701")
+    assert pieces == ["BQ2701001", "BQ2701002"]
+    planner.plan(ops, pieces, {})
+    data = planner.check()
+    assert {len(cells[col("PieceRef")]) for cells in [l.split(b"\t") for l in data.split(b"\r\n")[1:] if l]} == {9}
+    planner.dialect.piece_max = 5
+    assert planner.bank_pieces(2, "2701") == ["BQ001", "BQ002"]
+    planner.dialect.piece_max = 4
+    with pytest.raises(fec.FecError, match="4 caractères"):
+        planner.bank_pieces(2, "2701")
+
+
+def test_statement_shows_the_fec_piece_ref_and_only_pdfs_that_are_in_the_zip(tmp_path):
+    ledger = ledger_from(bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE", piece="BQ2611001"), tmp_path)
+    knowledge = fec.learn(ledger, [tx(1, "debit", 816, "Google", when="2026-11-01")])
+    planner = fec.Planner("solio", 2027, 1, knowledge)
+    attachments = {"tx1": [fec_receipt(tmp_path, "good.pdf", valid_pdf())],
+                   "tx2": [fec_receipt(tmp_path, "bad.pdf", b"%PDF-1.4 not really")]}
+    transactions = [tx(1, "debit", 1200, "Google", when="2027-01-05", settled_balance_cents=98800),
+                    tx(2, "debit", 400, "Google", when="2027-01-06", settled_balance_cents=98400)]
+    path = releve.produce("solio", 2027, 1, str(tmp_path / "out"), transactions, attachments, planner=planner)
+    data = json.loads(releve.DATA_PATTERN.search(open(path, encoding="utf-8").read()).group(1))
+    first, second = data["ops"]
+    assert [e["piece"] for e in first["ent"]] == ["BQ2701001"] and first["piece"] == "BQ2701001"
+    assert first["pdfs"] == ["BQ2701001.pdf"] and second["pdfs"] == []               # le PDF écarté n'a pas de lien
+    zipped = zip_contents(planner.write(str(tmp_path / "out"), "123456789"))
+    assert sorted(n for n in zipped if n.endswith(".pdf")) == ["BQ2701001.pdf"]
+
+
+@pytest.mark.parametrize("text", ["20261105 10:30:00", "20261105103000", "20261105 1030", "20261105T10:30:00"])
+def test_fec_date_accepts_a_date_followed_by_a_time(text):
+    assert fec._fec_date(text) == datetime.date(2026, 11, 5)
+    assert fec._fec_date("20261105") == datetime.date(2026, 11, 5)
