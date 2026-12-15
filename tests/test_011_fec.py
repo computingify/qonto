@@ -176,10 +176,56 @@ def test_reimbursement_to_the_owner_is_always_to_check(tmp_path):
     ledger = ledger_from(bank_pair(1, "20261101", "FTEMU", 584, "TEMU"), tmp_path)
     knowledge = fec.learn(ledger, [tx(1, "debit", 584, "Compte joint Dupond", when="2026-11-01")])
     planner = fec.Planner("solio", 2027, 1, knowledge, reimbursement=["Compte joint Dupond"])
-    known = planner.impute(tx(2, "debit", 584, "Compte joint Dupond"), -584)
+    known = planner.impute(tx(2, "debit", 584, "Compte joint Dupond", attachment_ids=["a1"]), -584)
     assert known["state"] == "verif" and "Remboursement" in known["why"]
-    unknown = planner.impute(tx(3, "debit", 99, "Compte joint Dupond", id="tx3"), -99)
+    unknown = planner.impute(tx(3, "debit", 99, "Compte joint Dupond", id="tx3", attachment_ids=["a2"]), -99)
     assert unknown["state"] == "verif"
+
+
+def reimbursement_planner(tmp_path, **kwargs):
+    ledger = ledger_from(bank_pair(1, "20261101", "FCAMILLE", 500000, "CAMILLE DUPOND"), tmp_path)
+    knowledge = fec.learn(ledger, [tx(1, "debit", 500000, "Camille Dupond", when="2026-11-01")])
+    return fec.Planner("solio", 2027, 1, knowledge, reimbursement=["Camille Dupond"], **kwargs)
+
+
+def transfer(index, third, **extra):
+    return tx(index, "debit", 1200, third, operation_type="transfer", **extra)
+
+
+def test_reimbursement_name_matches_word_by_word_in_any_order(tmp_path):
+    planner = reimbursement_planner(tmp_path)
+    for third in ("DUPOND CAMILLE BANQUE X", "MONSIEUR DUPOND CAMILLE OU MADAME Y", "Camille Dupond"):
+        result = planner.impute(transfer(5, third, attachment_ids=["a"], reference="Rbst boulangerie"), -1200)
+        assert result["state"] == "verif" and "Remboursement" in result["why"], third
+    other = planner.impute(transfer(6, "DUPOND FRERES SARL", attachment_ids=["a"]), -1200)
+    assert other["state"] == "new" and "Remboursement" not in other["why"]
+
+
+def test_salary_transfer_is_not_a_reimbursement_and_can_be_sure(tmp_path):
+    planner = reimbursement_planner(tmp_path)
+    salary = planner.impute(transfer(5, "CAMILLE DUPOND BANQUE X", reference="Salaire dirigeant"), -1200)
+    assert salary["state"] == "sure" and salary["lines"][0]["aux"] == "FCAMILLE"
+    assert "Remboursement" not in salary["why"]
+
+
+def test_salary_reference_excludes_even_with_an_attachment(tmp_path):
+    planner = reimbursement_planner(tmp_path)
+    for reference in ("SALAIRE novembre", "salaire dirigeant", "Salaire"):
+        result = planner.impute(transfer(5, "Camille Dupond", attachment_ids=["a"], reference=reference), -1200)
+        assert "Remboursement" not in result["why"], reference
+
+
+def test_reimbursement_with_an_attachment_uploaded_in_the_app(tmp_path):
+    planner = reimbursement_planner(tmp_path)
+    planner.attachments = {"tx5": [{"name": "facture.pdf"}]}
+    result = planner.impute(transfer(5, "Camille Dupond", reference="Remboursement"), -1200)
+    assert result["state"] == "verif" and "Remboursement" in result["why"]
+
+
+def test_matching_name_without_attachment_takes_the_normal_path(tmp_path):
+    planner = reimbursement_planner(tmp_path)
+    result = planner.impute(transfer(5, "Camille Dupond", reference="Remboursement"), -1200)
+    assert result["state"] == "sure" and "Remboursement" not in result["why"]
 
 
 def test_solio_credit_uses_guestflow_clients_one_line_each(tmp_path):
