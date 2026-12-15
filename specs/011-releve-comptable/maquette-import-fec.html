@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light dark">
+<title>Spec 011 · Onglet FEC du cabinet</title><style>/* QontoUpdate : refonte spec 009. Couleurs système, clair ou sombre selon le Mac. */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f7; --cell: #fff; --elev: #fff; --fill: rgba(118,118,128,.12); --fill-2: rgba(118,118,128,.07);
+  --label: #1d1d1f; --label-2: #6e6e73; --label-3: #747479; --sep: rgba(60,60,67,.14); --sep-strong: rgba(60,60,67,.3);
+  --accent: #0071e3; --accent-text: #0066cc; --accent-fill: rgba(0,113,227,.1);
+  --green: #1d7f37; --green-icon: #28b350; --green-fill: rgba(52,199,89,.14);
+  --orange: #a95600; --orange-icon: #f29100; --orange-fill: rgba(255,159,10,.16);
+  --red: #c9150c; --red-icon: #ff3b30; --red-fill: rgba(255,59,48,.11);
+  --bar: rgba(245,245,247,.78); --scrim: rgba(0,0,0,.26);
+  --sheet-shadow: 0 28px 64px -14px rgba(0,0,0,.3), 0 2px 10px rgba(0,0,0,.08);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.32,.72,0,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e; --cell: #2c2c2e; --elev: #323234; --fill: rgba(118,118,128,.24); --fill-2: rgba(118,118,128,.14);
+    --label: #f5f5f7; --label-2: #aeaeb2; --label-3: #a1a1a6; --sep: rgba(84,84,88,.55); --sep-strong: rgba(120,120,128,.6);
+    --accent: #0b74e5; --accent-text: #64b2ff; --accent-fill: rgba(10,132,255,.18);
+    --green: #32d74b; --green-icon: #32d74b; --green-fill: rgba(50,215,75,.16);
+    --orange: #ffb340; --orange-icon: #ff9f0a; --orange-fill: rgba(255,159,10,.18);
+    --red: #ff6961; --red-icon: #ff453a; --red-fill: rgba(255,69,58,.16);
+    --bar: rgba(28,28,30,.78); --scrim: rgba(0,0,0,.5);
+    --sheet-shadow: 0 28px 64px -14px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06);
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { min-height: 100vh; background: var(--bg); color: var(--label);
+       -webkit-font-smoothing: antialiased;
+       font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+       font-variant-numeric: tabular-nums; transition: background-color .3s ease, color .3s ease; }
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button { font-family: inherit; color: inherit; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; border-radius: 8px; }
+
+.bar { position: sticky; top: 0; z-index: 3; height: 48px; display: flex; align-items: center; justify-content: space-between;
+       padding: 0 20px; background: var(--bar); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+       border-bottom: 1px solid var(--sep); }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13px; }
+.appicon { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: #fff;
+           background: linear-gradient(180deg, #3d8bfd, #0062d6); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.appicon svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.runstate { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--label-2); }
+.rs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--label-3); transition: background-color .25s; }
+.runstate[data-s="run"] .rs-dot { background: var(--accent); }
+.runstate[data-s="ask"] .rs-dot { background: var(--orange-icon); }
+.runstate[data-s="done"] .rs-dot { background: var(--green-icon); }
+
+.main { max-width: 880px; margin: 0 auto; padding: 28px 28px 40px; display: flex; flex-direction: column; gap: 18px; }
+
+.period { display: flex; align-items: center; gap: 4px; margin-left: -6px; }
+.nav { width: 30px; height: 30px; border-radius: 50%; border: 0; background: none; display: grid; place-items: center; color: var(--accent-text); cursor: pointer; }
+.nav:hover:not(:disabled) { background: var(--fill-2); }
+.nav:active:not(:disabled) { transform: scale(.92); }
+.nav:disabled { color: var(--label-3); opacity: .45; cursor: default; }
+.ptitle { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; }
+.ptitle:hover { background: var(--fill-2); }
+.ptitle h1 { font-size: 28px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; max-width: none; color: var(--label); }
+.ptitle svg { color: var(--label-3); width: 14px; height: 14px; stroke-width: 2.2; margin-top: 4px; }
+.ptitle select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.ptitle select:disabled { cursor: default; }
+.ptitle:has(select:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+.now-tag { font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--accent-fill); border-radius: 999px; padding: 2px 9px; margin-left: 4px; }
+.sh-head { position: relative; padding-right: 60px !important; }
+.sh-close { position: absolute; top: 16px; right: 18px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--fill); color: var(--label-2); display: grid; place-items: center; cursor: pointer; }
+.sh-close:hover { background: color-mix(in srgb, var(--label) 14%, transparent); color: var(--label); }
+.sh-close svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.sh-note { margin: 10px 0 4px; font-size: 13px; color: var(--accent-text); background: var(--accent-fill); border-radius: 8px; padding: 8px 12px; }
+.prog-btns { display: flex; gap: 8px; }
+.soc-row.act { cursor: pointer; }
+.soc-row.act:hover { background: var(--fill-2); }
+.soc-sub .hint-act { color: var(--accent-text); }
+.pnote { font-size: 13px; color: var(--label-2); margin: -12px 0 0 2px; }
+.refuse { font-size: 13px; color: var(--red); margin: -8px 0 0 2px; max-width: 70ch; }
+.refuse:empty { display: none; }
+
+h2 { margin: 0; }
+.gh { font-size: 13px; font-weight: 600; color: var(--label-2); margin: 6px 0 -10px 16px; }
+.group { background: var(--cell); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.cell { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 13px 16px; position: relative; }
+.cell[hidden] + .cell::before { display: none; }
+.cell + .cell::before { content: ""; position: absolute; top: 0; left: 60px; right: 0; border-top: 1px solid var(--sep); }
+.glyph { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: #fff; }
+.glyph svg { width: 17px; height: 17px; }
+.g-blue { background: #0a7cff; } .g-gray { background: #8e8e93; }
+.ct .t { font-weight: 600; font-size: 14.5px; }
+.ct .s { font-size: 13px; color: var(--label-2); margin-top: 1px; max-width: 62ch; }
+
+.btn { height: 30px; padding: 0 15px; border-radius: 8px; border: 0; font: 600 13px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+       cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+       transition: transform .1s ease-out, background-color .15s, opacity .15s, filter .15s; }
+.btn:active:not([aria-disabled="true"]) { transform: scale(.96); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary:hover:not([aria-disabled="true"]) { filter: brightness(1.08); }
+.btn.tinted { background: var(--accent-fill); color: var(--accent-text); }
+.btn.tinted:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+.btn.danger { background: var(--red-fill); color: var(--red); }
+.btn.danger:hover { background: color-mix(in srgb, var(--red-icon) 18%, transparent); }
+.btn.plain { background: var(--fill); color: var(--label); }
+.btn[aria-disabled="true"] { opacity: .38; cursor: not-allowed; }
+.btn svg { width: 13px; height: 13px; }
+
+.progress .cell { grid-template-columns: minmax(0, 1fr) auto; padding: 16px; }
+.track { height: 4px; border-radius: 2px; background: var(--fill); margin-top: 10px; overflow: hidden; }
+.track span { display: block; height: 100%; background: var(--accent); border-radius: 2px; transform-origin: left; transform: scaleX(.02);
+              transition: transform .6s var(--ease); }
+.progress[data-ask] .track span { background: var(--orange-icon); }
+
+.result .cell { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.result .ri { width: 30px; height: 30px; display: grid; place-items: center; }
+.result .ri svg { width: 26px; height: 26px; }
+.banner { display: flex; gap: 10px; align-items: flex-start; background: var(--red-fill); color: var(--red); border-radius: 12px; padding: 12px 16px; font-size: 13.5px; }
+
+/* Sociétés */
+.soc { position: relative; }
+.soc + .soc::before { content: ""; position: absolute; top: 0; left: 66px; right: 0; border-top: 1px solid var(--sep); }
+.soc:has(.pick:not([hidden])) + .soc::before { left: 99px; }   /* case à cocher : séparateur aligné sur le nom */
+.soc-line { display: flex; align-items: stretch; }
+.pick { display: flex; align-items: center; padding-left: 16px; cursor: pointer; }
+.pick input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.soc-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 36px minmax(0, 1fr) 24px 14px; gap: 14px; align-items: center;
+           padding: 13px 16px; background: none; border: 0; text-align: left; font: inherit; border-radius: 12px; cursor: default; }
+.soc-row[aria-expanded] { cursor: pointer; }
+.soc-row[aria-expanded]:hover { background: var(--fill-2); }
+.mono { width: 36px; height: 36px; border-radius: 9px; background: var(--c); color: #fff; display: grid; place-items: center;
+        font-size: 13px; font-weight: 700; letter-spacing: .01em; }
+.soc[data-level="skipped"] .mono { opacity: .35; }
+.soc-name { display: block; font-weight: 600; font-size: 15px; letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-sub { display: block; font-size: 13px; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc[data-level="warn"] .soc-sub { color: var(--orange); }
+.soc[data-level="error"] .soc-sub { color: var(--red); }
+.counters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.counters:empty { display: none; }
+.counters .brk { flex-basis: 100%; height: 0; }
+.counters .src { font-size: 12px; font-weight: 600; color: var(--label-2); margin-right: 2px; }
+.chip { font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 9px; background: var(--fill); color: var(--label-2); }
+.chip.ok { background: var(--green-fill); color: var(--green); }
+.chip.warn { background: var(--orange-fill); color: var(--orange); }
+.chip.info { background: var(--accent-fill); color: var(--accent-text); }
+.chip { animation: pop .3s var(--ease); }
+@keyframes pop { from { opacity: 0; transform: scale(.92); } }
+.st { width: 24px; height: 24px; display: grid; place-items: center; }
+.st svg { width: 22px; height: 22px; animation: swap .25s var(--ease); }
+@keyframes swap { from { opacity: 0; transform: scale(.7); } }
+.result .ok { color: var(--green-icon); } .result .warn { color: var(--orange-icon); } .result .error { color: var(--red-icon); }
+.st .pending { color: var(--label-3); stroke-dasharray: 2.4 3; }
+.st .ok { color: var(--green-icon); } .st .warn { color: var(--orange-icon); } .st .error { color: var(--red-icon); }
+.st .spin { color: var(--accent); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.disc { color: var(--label-3); transition: transform .3s var(--ease); }
+.disc svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.soc-row:not([aria-expanded]):not(.act) .disc { visibility: hidden; }
+.soc-row[aria-expanded="true"] .disc { transform: rotate(90deg); }
+.soc-detail { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); }
+.soc-detail > div { overflow: hidden; }
+.soc.open .soc-detail { grid-template-rows: 1fr; }
+.msgs { list-style: none; padding: 0 20px 16px 66px; display: grid; gap: 10px; }
+.msgs li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; font-size: 13px; }
+.msgs li svg { margin-top: 2px; }
+.msgs li.warn svg { color: var(--orange-icon); } .msgs li.error svg { color: var(--red-icon); }
+.msgs .mt { font-weight: 600; }
+.msgs .md { color: var(--label-2); overflow-wrap: anywhere; }
+.msgs .src-tag { font-size: 11px; font-weight: 600; color: var(--label-2); background: var(--fill); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.msgs a, .tx-links a { color: var(--accent-text); text-decoration: none; }
+.msgs a:hover, .tx-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Journal */
+.journal { background: var(--cell); border-radius: 12px; }
+.journal summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; font-weight: 600; font-size: 14px; border-radius: 12px; }
+.journal summary::-webkit-details-marker { display: none; }
+.journal summary:hover { background: var(--fill-2); }
+.journal summary .count { font-weight: 400; color: var(--label-2); font-size: 13px; }
+.journal summary .disc { margin-left: auto; }
+.journal[open] summary .disc { transform: rotate(90deg); }
+.logs { font: 12px/1.6 var(--mono); color: var(--label-2); max-height: 220px; overflow: auto; padding: 4px 16px 14px; border-top: 1px solid var(--sep); }
+.logs div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.logs .err { color: var(--red); } .logs .att { color: var(--orange); }
+.logs:empty::before { content: "Rien pour l'instant."; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+
+/* Feuille « Justificatifs manquants » */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 4; opacity: 0; transition: opacity .28s ease; }
+.scrim.on { opacity: 1; }
+.sheet { position: fixed; z-index: 5; left: 50%; top: 64px; width: min(660px, calc(100% - 32px)); max-height: calc(100vh - 84px);
+         display: flex; flex-direction: column; background: var(--elev); border-radius: 14px; box-shadow: var(--sheet-shadow);
+         transform: translate(-50%, 18px) scale(.985); opacity: 0; transition: transform .42s var(--ease), opacity .25s ease; }
+.sheet.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.sh-head { padding: 20px 24px 10px; }
+.sh-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -.012em; }
+.sh-head p { font-size: 13px; color: var(--label-2); margin-top: 3px; }
+.sh-head h2:focus { outline: none; }
+.sh-list { overflow: auto; padding: 0 24px; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.tx { padding: 16px 0 18px; border-top: 1px solid var(--sep); border-radius: 2px; transition: background-color .2s; }
+.tx-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.tx-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.tx-src { font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 1px 7px; background: var(--fill); color: var(--label); }
+.tx-ref { font: 12px var(--mono); color: var(--label-2); overflow-wrap: anywhere; }
+.tx-date { font-size: 13px; color: var(--label-2); }
+.tx-right { text-align: right; display: grid; justify-items: end; gap: 5px; }
+.tx-amt { font-size: 20px; font-weight: 700; letter-spacing: -.015em; line-height: 1.1; }
+.badge { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; transition: background-color .2s, color .2s; }
+.badge.miss { background: var(--red-fill); color: var(--red); }
+.badge.done { background: var(--green-fill); color: var(--green); }
+.badge.retry { background: var(--accent-fill); color: var(--accent-text); }
+.tx-cause { font-size: 13.5px; margin-top: 8px; max-width: 60ch; transition: color .2s; }
+.tx-cause.partial { color: var(--orange); } .tx-cause.missing { color: var(--red); }
+.tx-cause.solved { color: var(--label-3); text-decoration: line-through; text-decoration-color: var(--sep-strong); }
+.tx-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 6px; font-size: 13px; }
+.tx-links svg { width: 11px; height: 11px; vertical-align: -1px; margin-left: 2px; stroke-width: 2; }
+.tx-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tg { height: 30px; padding: 0 12px; border-radius: 8px; border: 0; background: var(--fill); color: var(--label);
+      font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      transition: background-color .15s, color .15s, transform .1s ease-out; }
+.tg:hover { background: color-mix(in srgb, var(--label) 13%, transparent); }
+.tg:active { transform: scale(.96); }
+.tg svg { width: 14px; height: 14px; }
+.tg .ck { display: none; }
+.tg[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.tg[aria-pressed="true"] .ck { display: block; }
+label.tg:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tx-files { list-style: none; padding: 0; margin-top: 10px; display: grid; gap: 6px; }
+.tx-files:empty { display: none; }
+.tx-files li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 13px;
+               background: var(--fill-2); border-radius: 8px; padding: 7px 10px; animation: rise .26s var(--ease); }
+.tx-files li svg { color: var(--accent-text); }
+.tx-files .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-files .fs { color: var(--label-2); font-size: 12px; }
+.tx-files button { border: 0; background: none; color: var(--accent-text); font: 500 12.5px -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; padding: 2px 4px; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+.tx-refused { font-size: 12.5px; color: var(--red); margin-top: 8px; }
+.tx-refused:empty { display: none; }
+.tx-drop { margin-top: 10px; border: 1.5px dashed var(--sep-strong); border-radius: 10px; padding: 9px 12px; text-align: center;
+           font-size: 12.5px; color: var(--label-3); transition: border-color .15s, background-color .15s, color .15s; }
+.tx.drag .tx-drop { border-color: var(--accent); background: var(--accent-fill); color: var(--accent-text); }
+.sh-foot { border-top: 1px solid var(--sep); padding: 14px 24px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: end; }
+.sum { font-size: 13px; }
+.sum.ok { color: var(--green); font-weight: 600; }
+.sum ul { list-style: none; padding: 0; margin-top: 3px; }
+.sum li { color: var(--red); }
+.sum .again { color: var(--accent-text); margin-top: 3px; }
+.sh-btns { display: flex; gap: 8px; }
+.sh-foot .refuse { grid-column: 1 / -1; margin: 0; }
+
+@media (max-width: 700px) {
+  .main { padding: 20px 14px 32px; }
+  .cell { grid-template-columns: 30px minmax(0, 1fr); }
+  .cell > .btn { grid-column: 2; justify-self: start; }
+  .result .cell > .btn { grid-column: 2; }
+  .sh-foot { grid-template-columns: 1fr; }
+  .tx-head { grid-template-columns: 1fr; }
+  .tx-right { justify-items: start; text-align: left; grid-auto-flow: column; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition-property: opacity, background-color, color !important; }
+  .sheet, .sheet.on { transform: translate(-50%, 0); }
+  .st .spin { animation: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.g-teal { background: #0f8a8a; }
+.tabs { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill); }
+.tabs button { position: relative; border: 0; background: none; font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--label);
+  height: 26px; padding: 0 14px; border-radius: 7px; cursor: pointer; transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
+.tabs button[aria-selected="true"] { background: var(--elev); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); font-weight: 600; }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tab-dot { position: absolute; top: 3px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange-icon); }
+.spec-note { max-width: 880px; margin: 14px auto 0; padding: 9px 14px; border-radius: 10px; background: var(--accent-fill); color: var(--label); font-size: 12.5px; width: calc(100% - 56px); }
+.spec-note code, .demo-toggle code { font-family: var(--mono); font-size: 11.5px; }
+.head h1 { font-size: 26px; letter-spacing: -.02em; line-height: 1.1; }
+.lede { color: var(--label-2); font-size: 14px; margin-top: 6px; max-width: 64ch; }
+.drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 20px; border-radius: 16px; text-align: center; cursor: pointer;
+  border: 1.5px dashed var(--sep-strong); background: var(--cell); color: var(--label-2);
+  transition: border-color .15s, background-color .15s, transform .15s var(--ease); }
+.drop:hover { border-color: var(--accent); }
+.drop:active { transform: scale(.995); }
+.drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drop.over { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--cell)); transform: scale(1.01); }
+.drop-ic { width: 28px; height: 28px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.drop-t { font-weight: 600; font-size: 15px; color: var(--label); }
+.drop-s { font-size: 12.5px; }
+.tries { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: -6px; }
+.tries-l { font-size: 12px; color: var(--label-3); margin-right: 2px; }
+.try { border: 0; background: var(--fill); color: var(--label); font: 500 12px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+.try:hover { background: var(--accent-fill); color: var(--accent-text); }
+.try:active { transform: scale(.96); }
+.batch .cell, .hist .cell { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.fname { font-family: var(--mono); font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere; }
+.st-ic { width: 30px; height: 30px; display: grid; place-items: center; }
+.st-ic svg { width: 20px; height: 20px; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--fill); border-top-color: var(--accent); animation: rot .8s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.why { color: var(--red); }
+.socs .cell { align-items: start; }
+.ex { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--sep); font-size: 13px; }
+.ex:first-of-type { border-top: 0; margin-top: 6px; }
+.ex .n { color: var(--label-2); font-variant-numeric: tabular-nums; }
+.ex.fresh { animation: flash 1.4s var(--ease); }
+@keyframes flash { from { background: var(--green-fill); } to { background: transparent; } }
+.link { border: 0; background: none; color: var(--red); font: 500 12.5px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.link:hover { background: var(--red-fill); }
+.confirm { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--label-2); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.demo-toggle { font-size: 12.5px; color: var(--label-2); display: flex; gap: 8px; align-items: flex-start; margin: -8px 0 -6px 16px; }
+.hist .t { font-size: 13.5px; }
+.empty { padding: 14px 16px; color: var(--label-2); font-size: 13px; }
+.qs { margin-top: 18px; padding: 18px; border-radius: 14px; background: var(--cell); }
+.qs h2 { font-size: 17px; margin-bottom: 10px; }
+.q { border: 0; margin: 0 0 14px; padding: 0; }
+.q legend { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.q label { display: flex; gap: 9px; align-items: flex-start; font-size: 13.5px; padding: 6px 0; cursor: pointer; }
+.q input { margin-top: 3px; accent-color: var(--accent); }
+.copy { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.copy pre { flex: 1 1 100%; white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--fill-2); padding: 10px 12px; border-radius: 8px; max-width: 100%; }
+.copied { font-size: 12.5px; color: var(--green); }
+@media (max-width: 700px) {
+  .bar { padding: 0 10px; } .runstate { display: none; } .spec-note { width: calc(100% - 28px); }
+  .socs .cell { grid-template-columns: 30px minmax(0, 1fr); } .socs .cell > .chips { grid-column: 2; justify-content: flex-start; }
+  .batch .cell, .hist .cell { grid-template-columns: 30px minmax(0, 1fr); } .batch .cell > .chips, .hist .cell > .chips { grid-column: 2; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .spin { animation: none !important; } .drop.over { transform: none; } }
+</style></head><body>
+<header class="bar">
+  <div class="brand"><span class="appicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>QontoUpdate</div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="t-mois" aria-selected="false" aria-controls="p-mois" tabindex="-1">Mois</button>
+    <button role="tab" id="t-fec" aria-selected="true" aria-controls="p-fec">FEC du cabinet<span class="tab-dot" id="tabDot" hidden title="FEC du trimestre à demander"></span></button>
+  </nav>
+  <div class="runstate" data-s="idle"><span class="rs-dot"></span><span>Prêt</span></div>
+</header>
+
+<div class="spec-note"><b>Maquette, spec 011 · F2</b> — onglet « FEC du cabinet ». Les fichiers que tu déposes sont lus dans ton navigateur, rien n'est envoyé. Les SIREN sont inventés : <code>913123456</code> ADN-Dev, <code>914234567</code> ADN-Group, <code>915345678</code> SOLIO.</div>
+
+<main class="main" id="p-mois" role="tabpanel" aria-labelledby="t-mois" hidden>
+  <div class="period"><div class="ptitle"><h1>Décembre 2026</h1></div></div>
+  <section class="group"><div class="cell"><span class="glyph g-blue"><svg viewBox="0 0 24 24"><path d="M3.5 7.5h17v3.5h-17zM5 11v8.5h14V11M10 14.5h4"/></svg></span>
+    <div class="ct"><div class="t">Générer le mois</div><div class="s">L'écran actuel de l'app, inchangé. Il devient simplement le premier onglet.</div></div><button class="btn primary" type="button">Générer</button></div></section>
+</main>
+
+<main class="main" id="p-fec" role="tabpanel" aria-labelledby="t-fec">
+  <div class="head">
+    <h1>FEC du cabinet</h1>
+    <p class="lede">Les fichiers que la comptable envoie chaque trimestre. L'outil y apprend ses comptes, ses tiers et ses corrections pour imputer les mois suivants.</p>
+  </div>
+
+  <label class="drop" id="drop" tabindex="0">
+    <svg class="drop-ic" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+    <span class="drop-t" id="dropT">Dépose les FEC du cabinet ici</span>
+    <span class="drop-s">.txt ou .zip, les trois sociétés en vrac · ou clique pour choisir</span>
+    <input type="file" id="pick" accept=".txt,.zip,.csv" multiple hidden>
+  </label>
+  <div class="tries" aria-label="Essayer sans fichier">
+    <span class="tries-l">Essayer :</span>
+    <button class="try" data-demo="new">FEC SOLIO 2026</button>
+    <button class="try" data-demo="replace">Nouvelle version ADN-Dev</button>
+    <button class="try" data-demo="same">Même fichier renvoyé</button>
+    <button class="try" data-demo="siren">SIREN inconnu</button>
+    <button class="try" data-demo="cols">Fichier abîmé</button>
+    <button class="try" data-demo="unbal">Écritures déséquilibrées</button>
+  </div>
+
+  <section class="group batch" id="batch" hidden aria-live="polite"></section>
+
+  <h2 class="gh">Ce que l'outil connaît</h2>
+  <section class="group socs" id="socs"></section>
+  <label class="demo-toggle"><input type="checkbox" id="noSiren"><span>Simuler : SIREN d'ADN-Group absent de <code>confidential.json</code></span></label>
+  <label class="demo-toggle"><input type="checkbox" id="late"><span>Simuler : nous sommes le 15/04/2027 (dernier FEC reçu il y a plus de 3 mois)</span></label>
+
+  <h2 class="gh">Imports précédents</h2>
+  <section class="group hist" id="hist"></section>
+
+  <section class="qs" aria-labelledby="qsT">
+    <h2 id="qsT">À trancher</h2>
+    <fieldset class="q" data-q="Rappel trimestriel">
+      <legend>1. Rappeler que le FEC du trimestre est à demander ?</legend>
+      <label><input type="radio" name="q1" value="Pastille sur l'onglet et sur la société quand le dernier FEC a plus de 3 mois" checked><span><b>Oui, une pastille</b> (recommandé) — sur l'onglet et sur la société quand le dernier FEC reçu a plus de 3 mois. Coche la 2ᵉ simulation pour la voir.</span></label>
+      <label><input type="radio" name="q1" value="Pas de rappel"><span><b>Non</b> — tu y penses toi-même.</span></label>
+    </fieldset>
+    <fieldset class="q" data-q="Retirer un FEC">
+      <legend>2. Pouvoir retirer un FEC importé par erreur ?</legend>
+      <label><input type="radio" name="q2" value="Bouton Retirer sur chaque exercice, avec confirmation" checked><span><b>Oui</b> (recommandé) — un bouton « Retirer » sur chaque exercice, avec confirmation. Essaie-le plus haut.</span></label>
+      <label><input type="radio" name="q2" value="Pas de retrait, on remplace en redéposant"><span><b>Non</b> — on corrige en redéposant la bonne version.</span></label>
+    </fieldset>
+    <div class="copy"><pre id="sumOut"></pre><button class="btn primary" id="copyBtn" type="button">Copier mes choix</button><span id="copied" class="copied" aria-live="polite"></span></div>
+  </section>
+</main>
+
+<script>(() => {
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SOC = [
+  { id: 'adn-dev', name: 'ADN-Dev', siren: '913123456', g: 'g-blue' },
+  { id: 'adn-group', name: 'ADN-Group', siren: '914234567', g: 'g-gray' },
+  { id: 'solio', name: 'SOLIO', siren: '915345678', g: 'g-teal' },
+];
+// Exercices connus : société -> [{clos, recu, ecr, tiers}]
+const known = {
+  'adn-dev': [{ clos: '20260930', recu: '10/12/2026', ecr: 1284, tiers: 66, sig: 'a1' }, { clos: '20250930', recu: '10/12/2026', ecr: 1190, tiers: 58, sig: 'a0' }],
+  'adn-group': [{ clos: '20260930', recu: '10/12/2026', ecr: 212, tiers: 12, sig: 'g1' }],
+  'solio': [],
+};
+const hist = [{ when: '10/12/2026 à 18:42', sum: '3 FEC importés', det: 'ADN-Dev 2026 et 2025, ADN-Group 2026' }];
+let fresh = null, confirmKey = null;
+const fmtD = d => `${d.slice(6,8)}/${d.slice(4,6)}/${d.slice(0,4)}`;
+const exLabel = c => `Exercice clos le ${fmtD(c)}`;
+const ICON = {
+  ok: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--green-icon)"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  rep: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--accent)"/><path d="M16.5 10a4.8 4.8 0 0 0-8.6-1.2M7.5 14a4.8 4.8 0 0 0 8.6 1.2M8 6.5v2.6h2.6M16 17.5v-2.6h-2.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  same: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--label-3)"/><path d="M8 12h8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  ko: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--red-icon)"/><path d="M12 7v6M12 16.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+};
+const noSiren = () => $('#noSiren').checked, late = () => $('#late').checked;
+const socBySiren = s => SOC.find(x => x.siren === s && !(x.id === 'adn-group' && noSiren()));
+const plural = (n, w) => `${n.toLocaleString('fr-FR')} ${w}${n > 1 ? 's' : ''}`;
+
+function stale(id) {
+  const ex = known[id]; if (!ex.length) return false;
+  return late() && !ex.some(e => e.recu.endsWith('2027'));
+}
+function renderSocs() {
+  $('#socs').innerHTML = SOC.map(s => {
+    const ex = known[s.id], missing = s.id === 'adn-group' && noSiren();
+    let chip;
+    if (missing) chip = '<span class="chip warn">SIREN manquant</span>';
+    else if (!ex.length) chip = '<span class="chip">Aucun FEC</span>';
+    else if (stale(s.id) && $('input[name=q1]:checked').value.startsWith('Pastille')) chip = '<span class="chip warn">FEC du trimestre à demander</span>';
+    else chip = '<span class="chip ok">À jour</span>';
+    const sub = missing ? 'Ajoute <code>qonto.adn-group.siren</code> dans <code>confidential.json</code> : sans lui, ses FEC ne sont pas reconnus.'
+      : ex.length ? `SIREN ${s.siren.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')} · ${plural(ex.length, 'exercice')}` : `SIREN ${s.siren.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')} · le FEC du mois ne sera pas produit tant qu'aucun FEC n'est déposé.`;
+    const rows = ex.map(e => {
+      const key = s.id + e.clos, ask = confirmKey === key, allowRemove = $('input[name=q2]:checked').value.startsWith('Bouton');
+      const act = !allowRemove ? '' : ask
+        ? `<span class="confirm">Retirer cet exercice ?<button class="btn danger" data-rm="${key}" type="button">Retirer</button><button class="btn plain" data-cancel type="button">Annuler</button></span>`
+        : `<button class="link" data-ask="${key}" type="button">Retirer</button>`;
+      return `<div class="ex${fresh === key ? ' fresh' : ''}"><div><b>${exLabel(e.clos)}</b> <span class="n">· reçu le ${e.recu} · ${plural(e.ecr, 'écriture')} · ${plural(e.tiers, 'tiers')}</span></div>${act}</div>`;
+    }).join('');
+    return `<div class="cell"><span class="glyph ${s.g}"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/></svg></span>
+      <div class="ct"><div class="t">${s.name}</div><div class="s">${sub}</div>${rows}</div><div class="chips">${chip}</div></div>`;
+  }).join('');
+  const dot = $('input[name=q1]:checked').value.startsWith('Pastille') && SOC.some(s => stale(s.id));
+  $('#tabDot').hidden = !dot;
+  fresh = null;
+}
+function renderHist() {
+  $('#hist').innerHTML = hist.length ? hist.map(h => `<div class="cell"><span class="glyph g-gray"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg></span>
+    <div class="ct"><div class="t">${esc(h.when)}</div><div class="s">${esc(h.det)}</div></div><div class="chips"><span class="chip">${esc(h.sum)}</span></div></div>`).join('')
+    : '<div class="empty">Aucun import pour l\'instant.</div>';
+}
+
+// Analyse d'un FEC (texte) : nom -> SIREN et clôture ; contenu -> 18 colonnes, dates, équilibre.
+function analyse(name, text) {
+  const m = /^(\d{9})FEC(\d{8})/i.exec(name.replace(/^.*[\\/]/, ''));
+  if (!m) return { ko: 'Nom sans SIREN : un FEC s\'appelle <SIREN>FEC<AAAAMMJJ>.txt' };
+  const soc = socBySiren(m[1]);
+  if (!soc) return { ko: `SIREN ${m[1]} inconnu : aucune société n'a ce SIREN dans confidential.json` };
+  if (text != null) {
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    const sep = lines[0].includes('\t') ? '\t' : '|';
+    const cols = lines[0].split(sep).length;
+    if (cols !== 18) return { ko: `${cols} colonnes au lieu de 18 : ce n'est pas un FEC complet` };
+    const by = {}; let n = 0;
+    for (const l of lines.slice(1)) {
+      const c = l.split(sep); if (c.length < 18) continue; n++;
+      const k = c[0] + '|' + c[2]; const d = parseFloat((c[11] || '0').replace(',', '.')) || 0, cr = parseFloat((c[12] || '0').replace(',', '.')) || 0;
+      by[k] = (by[k] || 0) + Math.round((d - cr) * 100);
+    }
+    const bad = Object.keys(by).filter(k => by[k] !== 0);
+    if (bad.length) return { ko: `${plural(bad.length, 'écriture')} déséquilibrée${bad.length > 1 ? 's' : ''} (ex. ${bad[0].replace('|', ' n° ')})` };
+    return { soc, clos: m[2], ecr: n, tiers: Math.max(1, Math.round(n / 18)) };
+  }
+  return { soc, clos: m[2], ecr: 1310, tiers: 69 };
+}
+const DEMO = {
+  new: () => ({ name: '915345678FEC20260930.txt', r: { soc: SOC[2], clos: '20260930', ecr: 3471, tiers: 138 } }),
+  replace: () => ({ name: '913123456FEC20260930.txt', r: { soc: SOC[0], clos: '20260930', ecr: 1342, tiers: 68 } }),
+  same: () => ({ name: '913123456FEC20250930.txt', r: { soc: SOC[0], clos: '20250930', ecr: 1190, tiers: 58, same: true } }),
+  siren: () => ({ name: '999888777FEC20260930.txt', r: analyse('999888777FEC20260930.txt', null) }),
+  cols: () => ({ name: '914234567FEC20260930.txt', r: { ko: '12 colonnes au lieu de 18 : ce n\'est pas un FEC complet' } }),
+  unbal: () => ({ name: '915345678FEC20260930.txt', r: { ko: '2 écritures déséquilibrées (ex. VT n° 412)' } }),
+};
+
+function commit(r) {
+  if (r.ko) return { kind: 'ko', chip: '<span class="chip warn">Refusé</span>', s: `<span class="why">${esc(r.ko)}</span> · le fichier n'est pas rangé.` };
+  const list = known[r.soc.id], i = list.findIndex(e => e.clos === r.clos), key = r.soc.id + r.clos;
+  const desc = `${r.soc.name} · ${exLabel(r.clos).toLowerCase()} · ${plural(r.ecr, 'écriture')}`;
+  if (i >= 0 && (r.same || list[i].ecr === r.ecr)) return { kind: 'same', chip: '<span class="chip">Déjà connu</span>', s: `${desc} · identique à celui déjà déposé` };
+  const e = { clos: r.clos, recu: late() ? '15/04/2027' : '15/12/2026', ecr: r.ecr, tiers: r.tiers };
+  fresh = key;
+  if (i >= 0) { const old = list[i]; list[i] = e; return { kind: 'rep', chip: '<span class="chip info">Remplacé</span>', s: `${desc} · remplace la version reçue le ${old.recu} (${plural(old.ecr, 'écriture')})` }; }
+  list.push(e); list.sort((a, b) => b.clos.localeCompare(a.clos));
+  return { kind: 'ok', chip: '<span class="chip ok">Importé</span>', s: desc };
+}
+function run(items) {
+  const box = $('#batch'); box.hidden = false;
+  box.innerHTML = items.map((it, i) => `<div class="cell" id="b${i}"><span class="st-ic"><span class="spin"></span></span><div class="ct"><div class="t fname">${esc(it.name)}</div><div class="s">lecture…</div></div><div class="chips"></div></div>`).join('');
+  $('#dropT').textContent = 'Import en cours…';
+  const res = [];
+  items.forEach((it, i) => setTimeout(async () => {
+    const r = it.r || analyse(it.name, it.text ? await it.text() : null);
+    const out = commit(r); res.push(out.kind);
+    const row = $('#b' + i);
+    row.querySelector('.st-ic').innerHTML = ICON[out.kind];
+    row.querySelector('.s').innerHTML = out.s;
+    row.querySelector('.chips').innerHTML = out.chip;
+    if (res.length === items.length) {
+      $('#dropT').textContent = 'Dépose les FEC du cabinet ici';
+      const ok = res.filter(k => k === 'ok' || k === 'rep').length, ko = res.filter(k => k === 'ko').length, same = res.filter(k => k === 'same').length;
+      const parts = []; if (ok) parts.push(`${ok} FEC importé${ok > 1 ? 's' : ''}`); if (same) parts.push(`${same} déjà connu${same > 1 ? 's' : ''}`); if (ko) parts.push(`${ko} refusé${ko > 1 ? 's' : ''}`);
+      hist.unshift({ when: (late() ? '15/04/2027' : '15/12/2026') + ' à ' + new Date().toTimeString().slice(0, 5), sum: parts.join(' · '), det: items.map(x => x.name).join(', ') });
+      renderSocs(); renderHist();
+    }
+  }, 450 + i * 300));
+}
+// Dépôt réel : les .txt sont lus ; un .zip est traité par son nom (dans l'app, il est ouvert et chaque FEC lu).
+function fromFiles(files) {
+  const items = [...files].map(f => ({ name: f.name, text: /\.(txt|csv)$/i.test(f.name) ? () => f.text() : null }));
+  if (items.length) run(items);
+}
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => fromFiles(e.dataTransfer.files));
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pick').click(); } });
+$('#pick').addEventListener('change', e => { fromFiles(e.target.files); e.target.value = ''; });
+$$('.try').forEach(b => b.addEventListener('click', () => run([DEMO[b.dataset.demo]()])));
+$('#socs').addEventListener('click', e => {
+  const a = e.target.closest('[data-ask]'), r = e.target.closest('[data-rm]'), c = e.target.closest('[data-cancel]');
+  if (a) confirmKey = a.dataset.ask;
+  if (c) confirmKey = null;
+  if (r) {
+    const s = SOC.find(x => r.dataset.rm.startsWith(x.id)), clos = r.dataset.rm.slice(s.id.length);
+    known[s.id] = known[s.id].filter(e => e.clos !== clos); confirmKey = null;
+    hist.unshift({ when: '15/12/2026 à ' + new Date().toTimeString().slice(0, 5), sum: 'FEC retiré', det: `${s.name} · ${exLabel(clos).toLowerCase()}` }); renderHist();
+  }
+  if (a || r || c) renderSocs();
+});
+// Onglets (flèches gauche/droite comme un vrai tablist)
+const tabs = $$('[role=tab]');
+function sel(t) { tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; $('#' + x.getAttribute('aria-controls')).hidden = !on; }); t.focus(); }
+tabs.forEach((t, i) => { t.addEventListener('click', () => sel(t)); t.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') sel(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]); }); });
+['#noSiren', '#late'].forEach(s => $(s).addEventListener('change', renderSocs));
+function summary() {
+  $('#sumOut').textContent = 'Onglet « FEC du cabinet » :\n' + $$('.q').map(q => `- ${q.dataset.q} : ${q.querySelector('input:checked').value}`).join('\n');
+}
+$$('.q input').forEach(i => i.addEventListener('change', () => { summary(); renderSocs(); }));
+$('#copyBtn').addEventListener('click', () => { navigator.clipboard.writeText($('#sumOut').textContent).then(() => { $('#copied').textContent = 'Copié'; setTimeout(() => $('#copied').textContent = '', 1600); }); });
+renderSocs(); renderHist(); summary();
+})();
+</script></body></html>
