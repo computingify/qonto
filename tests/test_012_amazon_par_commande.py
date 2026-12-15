@@ -38,7 +38,7 @@ class Report:
         self.warnings.append(a)
 
 
-def make_step(transactions, invoices=None, history=None, month=12, year=2026):
+def make_step(transactions, invoices=None, history=None, month=12, year=2026, summary=lambda order: None):
     attached = []
 
     def attach(transaction, path, name):
@@ -46,7 +46,7 @@ def make_step(transactions, invoices=None, history=None, month=12, year=2026):
         return True
     step = amazon.AmazonStep("adn-dev", year, month, attach, Report(),
                              invoices_for_order=lambda order: (invoices or {}).get(order, []),
-                             transactions=transactions, order_history=history)
+                             transactions=transactions, order_history=history, order_summary=summary)
     return step, attached
 
 
