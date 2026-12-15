@@ -1,0 +1,45 @@
+Date
+Document No.
+Invoice amount
+1 rue Exemple
+28.11.2026
+LTSPR25970
+40,48 EUR
+00000 VILLE
+Order date
+Order ID
+External order ID
+France
+27.11.2026
+846745
+406-0856030-9081921
+Customer ID
+Main Contract Location
+255506598
+Spain
+Payment method
+amazon
+Payment received with
+thanks. Please do NOT
+transfer.
+Rechnung
+Position Description price per unit Quantity Sum
+1 MEAN WELL Module convertisseur AC/DC IRM-30-24ST
+16,87 EUR
+2,00 33,73 EUR
++3,37 (20,00 %)
+MPN: IRM-30-24ST | EAN: 4021087026345
+TARIC CODE: 8504409590 | country of origin: China
+subtotal 33,73 EUR
+Delivery address: Client Test
+1 rue Exemple
+Shipping Costs (net) 0,00 EUR
+00000 Ville
+VAT 6,75 EUR
+France
+Invoice Total 40,48 EUR
+Shipment: WarenPost
+Already Paid 40,48 EUR
+The delivery or service date is the same as the invoice date.
+Societe Test
+Seite 1 von 1

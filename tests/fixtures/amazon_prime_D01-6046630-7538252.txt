@@ -1,0 +1,52 @@
+Facture
+Payé
+Vendu par Amazon EU S.à r.l., Succursale Française
+TVA # FR12487773327
+Client Test
+1 rue Exemple
+VILLE, 00000
+FR
+Veuillez contacter le Service Client en visitant le lien suivant: www.amazon.fr/contact-us
+Date de la facture/Date de la
+livraison 04 sept. 2026
+Numéro de la facture AEU-INV-FR-2026-47257600
+Total à payer EUR 69.90
+À l'attention de
+Client Test
+1 rue Exemple
+VILLE, 00000
+FR
+Vendu par
+Amazon EU S.à r.l., Succursale Française
+67 Boulevard du General Leclerc
+Clichy 92110
+France
+TVA # FR12487773327
+Informations de la commande
+Date de la commande 04 sept. 2026
+Numéro de la commande D01-6046630-7538252
+Détails de la facture
+Description Qté Prix Unitaire
+EUR
+(HT)
+Taux TVA Prix Unitaire
+EUR
+(TTC)
+Total
+EUR
+(TTC)
+Prix de l'abonnement Prime
+ASIN: B079F2CKNY
+1 58.25 20 % 69.90 69.90
+Facture Total EUR 69.90
+Taux TVA Total
+(HT)
+Sous-total
+de la TVA
+20 % 58.25 11.65
+Total en
+EUR
+58.25 11.65
+Page 1 de 1
+Amazon EU S.à r.l., Succursale Française – 67 Boulevard du Général Leclerc, 92110 Clichy, France
+SIREN : 487773327 • RCS Nanterre • APE : 4791B • TVA : FR 12487773327

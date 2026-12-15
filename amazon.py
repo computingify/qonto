@@ -26,7 +26,7 @@ from sources import (day, euros, fetch_transactions, month_label, normalize,  # 
                      pdf_text, transaction_month)
 
 ORDER_RE = r"[A-Z0-9]{3}-\d{7}-\d{7}"
-REFERENCE_RE = re.compile(r"^(" + ORDER_RE + r") (AMZN Mktp FR|Amazon\.fr|Amazon Prime FR) (\S+)$", re.IGNORECASE)
+REFERENCE_RE = re.compile(r"^(" + ORDER_RE + r") (AMZN Mktp FR|Amazon\.fr|Amazon Prime FR|AMZNBusiness) (\S+)$", re.IGNORECASE)
 
 ORDERS_URL = "https://www.amazon.fr/gp/css/order-history"
 ORDER_URL = "https://www.amazon.fr/gp/your-account/order-details?orderID={}"
@@ -63,10 +63,12 @@ def _amount(text):
 
 
 PAYMENT_REF_RE = re.compile(r"R[ée]f[ée]rence de paiement\s*:?\s*([A-Za-z0-9]{8,})")
-AMOUNT = r"(-?[\d  .]*\d,\d{2})\s*€"
-# Intitulés du total d'un document : français (Amazon), allemand et français (vendeurs tiers).
+# Montant français « 1 371,00 € » / « 40,48 EUR », ou « EUR 69.90 » (devise devant, point décimal : abonnements Prime).
+AMOUNT = r"(?:(-?[\d  .]*\d,\d{2})\s*(?:€|EUR\b)|EUR\s*(-?\d[\d ]*\.\d{2})(?!\d))"
+# Intitulés du total d'un document : français (Amazon), allemand, anglais et français (vendeurs tiers).
 STRONG_TOTAL_RE = re.compile(
-    r"(?:Total à payer|Rechnungsbetrag|Gesamtpreis(?:\s+Euro)?(?:\s+EUR)?|Montant total|Facture Total|Avoir Total)\s*:?\s*" + AMOUNT,
+    r"(?:Total à payer|Rechnungsbetrag|Gesamtpreis(?:\s+Euro)?(?:\s+EUR)?|Montant total|Facture Total|Avoir Total"
+    r"|Invoice Total|Invoice amount)\s*:?\s*" + AMOUNT,
     re.IGNORECASE)
 WEAK_TOTAL_RE = re.compile(r"\bTotal\s*:?\s*" + AMOUNT, re.IGNORECASE)
 NEGATIVE_AMOUNT_RE = re.compile(r"(?<![\d,.])-\s?([\d  .]*\d,\d{2})\s*€")
@@ -77,10 +79,16 @@ CREDIT_TITLE_RE = re.compile(r"^\s*(?:STORNO(?:-?RECHNUNG)?|GUTSCHRIFT|CREDIT NO
 INVOICE_NUMBER_RE = re.compile(r"Num[ée]ro de la facture\s*:?\s*([A-Z0-9-]{6,})")
 
 
+def _match_amount(match, first=1):
+    """Valeur d'un montant reconnu par `AMOUNT` (groupes `first` et `first + 1`), signe compris."""
+    french, dotted = match.group(first), match.group(first + 1)
+    return _amount(french) if french is not None else float(dotted.replace(" ", ""))
+
+
 def _invoice_block_total(block):
     total = (re.search(r"Total à payer\s+" + AMOUNT, block)
              or re.search(r"(?:Facture|Avoir)\s+Total\s+" + AMOUNT, block))
-    return abs(_amount(total.group(1))) if total else None
+    return abs(_match_amount(total)) if total else None
 
 
 def parse_invoices(text):
@@ -104,7 +112,8 @@ def parse_invoice_numbers(text):
     """N° de chaque facture d'un PDF (même découpage que `parse_invoices`), None si illisible."""
     starts = list(PAYMENT_REF_RE.finditer(text))
     if not starts:
-        return []
+        number = INVOICE_NUMBER_RE.search(text)
+        return [number.group(1) if number else None]
     numbers = []
     for index, match in enumerate(starts):
         end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
@@ -119,7 +128,7 @@ def parse_invoice(text):
 
 
 def _strong_totals(text):
-    return [abs(_amount(m.group(1))) for m in STRONG_TOTAL_RE.finditer(text)]
+    return [abs(_match_amount(m)) for m in STRONG_TOTAL_RE.finditer(text)]
 
 
 class Document:
@@ -141,9 +150,9 @@ class Document:
     @classmethod
     def from_text(cls, path, text):
         strong = _strong_totals(text)
-        weak = [] if strong else [abs(_amount(m.group(1))) for m in WEAK_TOTAL_RE.finditer(text)]
+        weak = [] if strong else [abs(_match_amount(m)) for m in WEAK_TOTAL_RE.finditer(text)]
         negative = [abs(_amount(m.group(1))) for m in NEGATIVE_AMOUNT_RE.finditer(text)]
-        signed = [m.group(1).strip().startswith("-") for m in STRONG_TOTAL_RE.finditer(text)]
+        signed = [(m.group(1) or m.group(2)).strip().startswith("-") for m in STRONG_TOTAL_RE.finditer(text)]
         return cls(path, parse_invoices(text),
                    orders={o.upper() for o in re.findall(ORDER_RE, text)},
                    amounts=strong or weak, negative=negative,
