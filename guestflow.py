@@ -213,11 +213,26 @@ def fetch_sales(config, year, month, http_get=None, now_ms=None):
 JOURNAL_PATTERN = re.compile(r"[A-Za-z0-9]{2,4}")
 
 
+def fetch_neighbor_payouts(config, year, month, http_get=None, now_ms=None):
+    """Écritures MOLV (versements Mollie reçus) du mois précédent et du suivant : un versement du 31 peut arriver sur
+    Qonto le 2. Elles ne servent qu'à reconnaître ce crédit, jamais écrites. Mois illisible ou pas encore ouvert : ignoré."""
+    payouts = []
+    for y, m in ((year - (month == 1), 12 if month == 1 else month - 1), (year + (month == 12), 1 if month == 12 else month + 1)):
+        try:
+            sales = fetch_sales(config, y, m, http_get=http_get, now_ms=now_ms)["sales"]
+        except Exception:
+            continue
+        payouts += [s for s in sales if str(s.get("piece") or "").startswith("MOLV-")]
+    return payouts
+
+
 def _sale_problem(entry):
     """Raison pour laquelle une écriture de vente est inutilisable (None si elle est valide)."""
     journal = entry.get("journal")
     if not isinstance(journal, str) or not JOURNAL_PATTERN.fullmatch(journal):
         return f"journal invalide ({journal!r})"
+    if journal in ("BQ", "AC"):
+        return f"journal {journal} réservé à la banque ou aux achats"
     if not isinstance(entry.get("pieceRef"), str) or not entry["pieceRef"].strip():
         return "pièce sans référence"
     reservation = entry.get("reservationId")

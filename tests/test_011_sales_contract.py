@@ -237,3 +237,55 @@ def test_mollie_link_entry_is_lettered_with_the_sale_sharing_its_payment():
     unequal[0]["lines"][1]["creditCents"] = 9000
     unequal[0]["lines"][0]["debitCents"] = 9000
     assert not letters(planned([entry(paymentIds=["tr_1"])] + unequal, {}, []))
+
+
+# --- Relecture : versements Mollie à cheval sur deux mois, option décochée, ex aequo, journaux réservés -------------
+
+def test_molv_of_the_previous_month_recognises_its_credit_without_warning():
+    previous = [s for s in fetch(payload(*mollie_entries()))["sales"] if s["piece"].startswith("MOLV-")]
+    previous[0]["date"] = "2026-12-31"
+    gf, _ = credit(2, 9850, [{"client": "Jean Martin", "amountCents": 9850, "paymentId": "tr_1"}])
+    payout = tx(2, "credit", 9850, "Mollie", when="2027-01-02", id="t2", operation_type="income")
+    planner = fec.Planner("solio", 2027, 1, empty_knowledge(), gf_credits=gf,
+                          sales=fetch(payload(entry(journal="MOL", pieceRef="X-MOLL-2701", paymentIds=["tr_2"],
+                                                    lines=mollie_entries()[0]["lines"])))["sales"],
+                          neighbor_payouts=previous)
+    planner.plan([payout], ["BQ-2701-001"], {})
+    assert [l["compte"] for l in planner.ops[0]["lines"]] == ["51120000"]   # jamais 411 : « lien payé » l'a crédité
+    assert not any("MOLV" in p for p in planner.problems)
+
+
+def test_neighbor_molv_without_credit_this_month_is_silent():
+    previous = [s for s in fetch(payload(*mollie_entries()))["sales"] if s["piece"].startswith("MOLV-")]
+    planner = fec.Planner("solio", 2027, 1, empty_knowledge(), gf_credits={}, sales=[], neighbor_payouts=previous)
+    planner.plan([], [], {})
+    assert not planner.problems
+
+
+def test_mollie_credit_without_molv_goes_to_waiting_not_411():
+    gf, _ = credit(2, 9850, [{"client": "Jean Martin", "amountCents": 9850, "paymentId": "tr_1"}])
+    payout = tx(2, "credit", 9850, "Mollie", when="2027-01-02", id="t2", operation_type="income")
+    planner = planned(mollie_entries()[:2], gf, [payout])                  # MOLL et MOLF, aucun MOLV
+    assert planner.ops[0]["state"] == "verif" and [l["compte"] for l in planner.ops[0]["lines"]] == [fec.WAITING]
+    assert any("Exporter les versements Mollie" in p for p in planner.problems)
+
+
+def test_without_mollie_journal_a_mollie_credit_keeps_the_guestflow_imputation():
+    gf, _ = credit(2, 9850, [{"client": "Jean Martin", "amountCents": 9850, "paymentId": "tr_1"}])
+    payout = tx(2, "credit", 9850, "Mollie", when="2027-01-02", id="t2", operation_type="income")
+    planner = planned([entry()], gf, [payout])
+    assert planner.ops[0]["lines"][0]["compte"] == "411"
+    assert not planner.problems
+
+
+def test_molv_tie_prefers_the_mollie_credit():
+    other = tx(1, "credit", 9850, "Jean Martin", when="2027-01-12", id="t1", operation_type="transfer")
+    payout = tx(2, "credit", 9850, "Mollie", when="2027-01-08", id="t2", operation_type="income")
+    planner = planned(mollie_entries(), {}, [other, payout])
+    assert planner.molv.keys() == {"t2"}
+
+
+@pytest.mark.parametrize("journal", ["BQ", "AC"])
+def test_bank_and_purchase_journal_codes_are_refused(journal):
+    fetched = fetch(payload(entry(journal=journal)))
+    assert not fetched["sales"] and "réservé" in fetched["warnings"][0]

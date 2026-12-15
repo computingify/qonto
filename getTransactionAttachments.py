@@ -268,7 +268,7 @@ def prepareFec(society, lastMonth, qontoClient, report, monthTransactions, guest
     except Exception as e:
         report.error(title, f"historique Qonto illisible pour apprendre des FEC ({type(e).__name__}: {e})")
         return None
-    sales, invoices = [], []
+    sales, invoices, neighbor_payouts = [], [], []
     if society == Society.SOLIO:
         config = guestflow.load_config(society)
         try:
@@ -276,6 +276,7 @@ def prepareFec(society, lastMonth, qontoClient, report, monthTransactions, guest
                 raise guestflow.GuestFlowError("Ventes GuestFlow non lues", "entrée guestflow absente ou adresse non sécurisée")
             fetched = guestflow.fetch_sales(config, year, month)
             sales = fetched["sales"]
+            neighbor_payouts = guestflow.fetch_neighbor_payouts(config, year, month)
             for warning in fetched.get("warnings") or []:
                 report.warning("Vente GuestFlow ignorée", warning)
         except guestflow.GuestFlowError as e:
@@ -293,7 +294,7 @@ def prepareFec(society, lastMonth, qontoClient, report, monthTransactions, guest
         planner = fec.Planner(
             society, year, month, fec.learn(ledger, history),
             gf_credits=guestflowDetails.get("credits") if society == Society.SOLIO else None,
-            invoices=invoices, sales=sales,
+            invoices=invoices, sales=sales, neighbor_payouts=neighbor_payouts,
             reimbursement=extInfoAccess.getReimbursementNames(),
             other_ibans=[extInfoAccess.getIban(other) or "" for other in others],
             other_names=releve.society_name_patterns(society))

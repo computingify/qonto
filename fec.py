@@ -535,7 +535,7 @@ class Planner:
     """
 
     def __init__(self, society, year, month, knowledge, gf_credits=None, invoices=None, sales=None,
-                 reimbursement=None, other_ibans=(), other_names=(), read=None, sales_problem=""):
+                 reimbursement=None, other_ibans=(), other_names=(), read=None, sales_problem="", neighbor_payouts=()):
         self.society = getattr(society, "value", society)
         self.year, self.month = year, month
         self.knowledge = knowledge
@@ -547,6 +547,8 @@ class Planner:
         self.read = read or releve._read
         self.sales_problem = sales_problem
         self.molv = {}                                 # id de transaction Qonto -> écriture MOLV reconnue
+        # MOLV des mois voisins : un versement du 31 crédité le 2 du mois suivant reste un versement Mollie
+        self.neighbor_payouts = [s for s in (neighbor_payouts or ()) if str(s.get("piece") or "").startswith(MOLV_PREFIX)]
         self.existing = list(knowledge.existing)       # + codes créés pendant cette génération
         self.dialect = getattr(knowledge.ledger, "dialect", None) or Dialect()
         self.code_limit = CODE_MAX                     # 13 caractères au plus (règle du cabinet)
@@ -606,6 +608,11 @@ class Planner:
         if molv is not None:
             return {"state": "sure", "lines": [_line(molv["account"], abs(cents), complib=molv["complib"])],
                     "why": f"Versement Mollie reconnu (écriture {molv['piece']} de GuestFlow).", "ref": None}
+        # 0 bis. Crédit Mollie sans MOLV alors que le journal Mollie est exporté : son 411 est déjà crédité par
+        # « lien payé », l'imputer en 411 d'après GuestFlow le créditerait deux fois.
+        if credit and self._mollie_journal() and "MOLLIE" in norm(name).upper():
+            return {"state": "verif", "lines": [_line(WAITING, abs(cents), complib="Compte d'attente")],
+                    "why": "Versement Mollie sans écriture MOLV de GuestFlow en face : 47100000, à vérifier.", "ref": None}
 
         # 1. Encaissement SOLIO : un compte client par client, d'après GuestFlow.
         if solio_credit and self.gf_credits is not None:
@@ -1039,11 +1046,19 @@ class Planner:
             self._labels[account] = found
         return self._labels[account]
 
+    def _mollie_journal(self):
+        """Vrai si GuestFlow exporte un journal Mollie ce mois-ci (écriture hors VT)."""
+        return any(str(s.get("journal") or "VT") != "VT" for s in self.sales)
+
     def _match_molv(self, ordered):
         """Reconnaît le crédit Qonto de chaque versement Mollie (écriture MOLV-…) : montant exact de la ligne banque
         (débit), date de valeur à ±MATCH_DAYS jours, chaque transaction une seule fois. Sans crédit en face : avertissement."""
         self.molv = {}
-        payouts = [s for s in self.sales if str(s.get("piece") or "").startswith(MOLV_PREFIX)]
+        own = [s for s in self.sales if str(s.get("piece") or "").startswith(MOLV_PREFIX)]
+        if self._mollie_journal() and not own and not self.neighbor_payouts:
+            self.problems.append("journal Mollie sans aucun versement (MOLV) : l'option GuestFlow « Exporter les "
+                                 "versements Mollie reçus » doit rester cochée")
+        payouts = own + self.neighbor_payouts
         if not payouts:
             return
         txs = [(t, releve.signed_cents(t), _value_date(t)) for t in ordered]
@@ -1064,10 +1079,13 @@ class Planner:
                 if t.get("id") in used or amount != cents or day is None:
                     continue
                 gap = abs((day - when).days)
-                if gap <= MATCH_DAYS and (best is None or gap < best[0]):
-                    best = (gap, t)
+                rank = (gap, "MOLLIE" not in norm(third_name(t)).upper())      # à écart égal, le tiers Mollie d'abord
+                if gap <= MATCH_DAYS and (best is None or rank < best[0]):
+                    best = (rank, t)
             account = str(waiting.get("account"))
             if best is None:
+                if not any(sale is o for o in own):
+                    continue                               # MOLV d'un mois voisin : son crédit est dans l'autre mois
                 self.problems.append(f"versement Mollie {sale.get('piece')} du {when.strftime('%d/%m/%Y')} "
                                      f"({cents // 100},{cents % 100:02d} €) : aucun crédit Qonto de ce montant à "
                                      f"±{MATCH_DAYS} jours")
