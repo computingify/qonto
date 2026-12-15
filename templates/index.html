@@ -11,10 +11,14 @@
 <body>
     <header class="bar">
         <div class="brand"><span class="appicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>QontoUpdate</div>
+        <nav class="tabs" role="tablist" aria-label="Sections">
+            <button role="tab" type="button" id="t-mois" aria-selected="true" aria-controls="main">Mois</button>
+            <button role="tab" type="button" id="t-fec" aria-selected="false" aria-controls="p-fec" tabindex="-1">FEC du cabinet<span class="tab-dot" id="tabDot" hidden role="img" aria-label="FEC du trimestre à demander"></span></button>
+        </nav>
         <div class="runstate" id="runState" data-s="idle" aria-live="polite"><span class="rs-dot"></span><span id="runStateText">Prêt</span></div>
     </header>
 
-    <main class="main" id="main">
+    <main class="main" id="main" role="tabpanel" aria-labelledby="t-mois">
         <div>
             <div class="period">
                 <button class="nav" id="prevM" type="button" aria-label="Mois précédent"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -60,6 +64,29 @@
             <summary>Journal <span class="count" id="logCount"></span><span class="disc"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
             <div class="logs" id="logs" aria-live="off"></div>
         </details>
+    </main>
+
+    <main class="main" id="p-fec" role="tabpanel" aria-labelledby="t-fec" hidden>
+        <div class="fec-head">
+            <h1>FEC du cabinet</h1>
+            <p class="lede">Les fichiers que la comptable envoie chaque trimestre. L'outil y apprend ses comptes, ses tiers et ses corrections pour imputer les mois suivants.</p>
+        </div>
+
+        <label class="drop" id="fecDrop" tabindex="0" role="button">
+            <svg class="drop-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+            <span class="drop-t" id="fecDropT">Dépose les FEC du cabinet ici</span>
+            <span class="drop-s">.txt ou .zip, les trois sociétés en vrac · ou clique pour choisir</span>
+            <input type="file" id="fecPick" accept=".txt,.csv,.zip" multiple hidden>
+        </label>
+        <p class="fec-error" id="fecError" role="alert" hidden></p>
+
+        <section class="group batch" id="fecBatch" hidden aria-live="polite" aria-label="Résultat des dépôts"></section>
+
+        <h2 class="gh">Ce que l'outil connaît</h2>
+        <section class="group fec-socs" id="fecSocs"></section>
+
+        <h2 class="gh">Imports précédents</h2>
+        <section class="group hist" id="fecHist"></section>
     </main>
 
     <div class="scrim" id="scrim" hidden></div>
@@ -500,14 +527,14 @@
             sheetTok++;
             if (!sheetOpen()) lastFocus = document.activeElement;
             sheet.hidden = false; scrim.hidden = false;
-            $('#main').inert = true; document.querySelector('.bar').inert = true;
+            $('#main').inert = true; $('#p-fec').inert = true; document.querySelector('.bar').inert = true;
             requestAnimationFrame(() => { sheet.classList.add('on'); scrim.classList.add('on'); });
             setTimeout(() => $('#sheetTitle').focus({ preventScroll: true }), 60);
         }
         function hideSheet() {
             if (!sheetOpen()) return;
             sheet.classList.remove('on'); scrim.classList.remove('on');
-            $('#main').inert = false; document.querySelector('.bar').inert = false;
+            $('#main').inert = false; $('#p-fec').inert = false; document.querySelector('.bar').inert = false;
             const tok = ++sheetTok;
             setTimeout(() => { if (tok === sheetTok) { sheet.hidden = true; scrim.hidden = true; } }, 300);
             if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
@@ -809,8 +836,148 @@
         $('#haltBtn').addEventListener('click', () => sh.mode === 'after' ? closeSheet() : submitDecision('stop'));
 
         // Un fichier lâché hors d'une ligne ne doit pas remplacer l'application par le PDF.
-        document.addEventListener('dragover', e => { if (!e.target.closest || !e.target.closest('#txList .tx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
-        document.addEventListener('drop', e => { if (!e.target.closest || !e.target.closest('#txList .tx')) e.preventDefault(); });
+        document.addEventListener('dragover', e => { if (!e.target.closest || !e.target.closest('#txList .tx, #fecDrop')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+        document.addEventListener('drop', e => { if (!e.target.closest || !e.target.closest('#txList .tx, #fecDrop')) e.preventDefault(); });
+
+        // --- Onglets : « Mois » (écran d'origine) et « FEC du cabinet » (spec 011, F2) ---
+        const tabs = [...document.querySelectorAll('[role=tab]')];
+        function selectTab(tab, focus) {
+            tabs.forEach(t => {
+                const on = t === tab;
+                t.setAttribute('aria-selected', on);
+                t.tabIndex = on ? 0 : -1;
+                document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+            });
+            if (focus) tab.focus();
+            if (tab.id === 't-fec') loadFec();
+        }
+        tabs.forEach((tab, i) => {
+            tab.addEventListener('click', () => selectTab(tab, false));
+            tab.addEventListener('keydown', e => {
+                const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+                if (move) { e.preventDefault(); selectTab(tabs[(i + move + tabs.length) % tabs.length], true); }
+                else if (e.key === 'Home') { e.preventDefault(); selectTab(tabs[0], true); }
+                else if (e.key === 'End') { e.preventDefault(); selectTab(tabs[tabs.length - 1], true); }
+            });
+        });
+
+        const FEC = { data: null, confirm: null, fresh: null, busy: false };
+        const fecPlural = (n, w) => `${(n || 0).toLocaleString('fr-FR')} ${w}${n > 1 && w !== 'tiers' ? 's' : ''}`;
+        const FEC_ICON = {
+            imported: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--green-icon)"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            replaced: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--accent)"/><path d="M16.5 10a4.8 4.8 0 0 0-8.6-1.2M7.5 14a4.8 4.8 0 0 0 8.6 1.2M8 6.5v2.6h2.6M16 17.5v-2.6h-2.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            duplicate: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--label-3)"/><path d="M8 12h8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+            refused: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--red-icon)"/><path d="M12 7v6M12 16.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+        };
+        const FEC_CHIP = {
+            imported: '<span class="chip ok">Importé</span>', replaced: '<span class="chip info">Remplacé</span>',
+            duplicate: '<span class="chip">Déjà importé</span>', refused: '<span class="chip warn">Refusé</span>',
+        };
+        const sirenFmt = s => s.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
+
+        function fecError(text) {
+            const box = $('#fecError');
+            box.hidden = !text;
+            setText(box, text || '');
+        }
+        async function loadFec() {
+            try {
+                const r = await fetch('/api/fec');
+                if (!r.ok) throw new Error();
+                FEC.data = await r.json();
+                renderFec();
+            } catch (e) { fecError('Lecture des FEC impossible : le serveur ne répond pas.'); }
+        }
+        function renderFec() {
+            const data = FEC.data;
+            if (!data) return;
+            const CHIP = {
+                ok: '<span class="chip ok">À jour</span>', none: '<span class="chip">Aucun FEC</span>',
+                missing_siren: '<span class="chip warn">SIREN manquant</span>', stale: '<span class="chip warn">FEC du trimestre à demander</span>',
+            };
+            const GLYPH = { 'adn-dev': 'g-blue', 'adn-group': 'g-gray', 'solio': 'g-teal' };
+            $('#fecSocs').innerHTML = data.societies.map(s => {
+                const sub = s.status === 'missing_siren'
+                    ? `Ajoute <code>${esc(s.config_key)}</code> dans <code>confidential.json</code> : sans lui, ses FEC ne sont pas reconnus.`
+                    : s.exercises.length ? `SIREN ${sirenFmt(s.siren)} · ${fecPlural(s.exercises.length, 'exercice')}`
+                    : `SIREN ${sirenFmt(s.siren)} · le FEC du mois ne sera pas produit tant qu'aucun FEC n'est déposé.`;
+                const rows = s.exercises.map(e => {
+                    const key = s.id + e.closing, ask = FEC.confirm === key;
+                    const act = ask
+                        ? `<span class="confirm" role="group" aria-label="Confirmer le retrait">Retirer cet exercice ?<button class="btn danger" data-rm="${esc(key)}" type="button">Retirer</button><button class="btn plain" data-cancel="${esc(key)}" type="button">Annuler</button></span>`
+                        : `<button class="link" data-ask="${esc(key)}" type="button" aria-label="Retirer l'exercice clos le ${esc(e.closing_label)} de ${esc(s.name)}">Retirer</button>`;
+                    return `<div class="ex${FEC.fresh === key ? ' fresh' : ''}"><div><b>Exercice clos le ${esc(e.closing_label)}</b> <span class="n">· reçu le ${esc(e.received_label)} · ${fecPlural(e.entries, 'écriture')} · ${fecPlural(e.third_parties, 'tiers')}</span></div>${act}</div>`;
+                }).join('');
+                return `<div class="cell"><span class="glyph ${GLYPH[s.id] || 'g-gray'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/></svg></span>
+                    <div class="ct"><div class="t" tabindex="-1" data-soc="${esc(s.id)}">${esc(s.name)}</div><div class="s">${sub}</div>${rows}</div><div class="chips">${CHIP[s.status] || ''}</div></div>`;
+            }).join('');
+            $('#fecHist').innerHTML = data.history.length ? data.history.map(h => `<div class="cell"><span class="glyph g-gray" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg></span>
+                <div class="ct"><div class="t">${esc(h.when_label)}</div><div class="s">${esc(h.detail)}</div></div><div class="chips"><span class="chip">${esc(h.summary)}</span></div></div>`).join('')
+                : '<div class="empty">Aucun import pour l\'instant.</div>';
+            $('#tabDot').hidden = !data.reminder;
+            FEC.fresh = null;
+        }
+        function resultText(r) {
+            if (r.status === 'refused') return `<span class="why">${esc(r.detail)}</span> · le fichier n'est pas rangé.`;
+            const soc = (FEC.data && FEC.data.societies.find(s => s.id === r.society)) || {};
+            const c = r.closing || '';
+            const base = `${esc(soc.name || r.society)} · exercice clos le ${esc(c.slice(6, 8))}/${esc(c.slice(4, 6))}/${esc(c.slice(0, 4))} · ${fecPlural(r.entries, 'écriture')}`;
+            return r.detail ? `${base} · ${esc(r.detail)}` : base;
+        }
+        async function fecUpload(files) {
+            files = [...files];
+            if (!files.length || FEC.busy) return;
+            FEC.busy = true; fecError('');
+            const drop = $('#fecDrop'), batch = $('#fecBatch');
+            drop.setAttribute('aria-busy', 'true'); setText($('#fecDropT'), 'Import en cours…');
+            batch.hidden = false;
+            batch.innerHTML = files.map(f => `<div class="cell"><span class="st-ic"><span class="fspin"></span></span><div class="ct"><div class="t fname">${esc(f.name)}</div><div class="s">lecture…</div></div><div class="chips"></div></div>`).join('');
+            const form = new FormData();
+            files.forEach(f => form.append('files', f, f.name));
+            try {
+                const r = await fetch('/api/fec/import', { method: 'POST', body: form });
+                const body = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(body.error || 'Import refusé par le serveur.');
+                FEC.data = body.state;
+                batch.innerHTML = body.results.map(x => `<div class="cell"><span class="st-ic">${FEC_ICON[x.status]}</span><div class="ct"><div class="t fname">${esc(x.name)}</div><div class="s">${resultText(x)}</div></div><div class="chips">${FEC_CHIP[x.status]}</div></div>`).join('');
+                const fresh = body.results.find(x => x.status === 'imported' || x.status === 'replaced');
+                if (fresh) FEC.fresh = fresh.society + fresh.closing;
+                renderFec();
+            } catch (e) {
+                batch.hidden = true; batch.innerHTML = '';
+                fecError(e.message && e.message !== 'Failed to fetch' ? e.message : 'Import impossible : le serveur ne répond pas.');
+            } finally {
+                FEC.busy = false; drop.removeAttribute('aria-busy'); setText($('#fecDropT'), 'Dépose les FEC du cabinet ici');
+            }
+        }
+        const fecDrop = $('#fecDrop');
+        ['dragenter', 'dragover'].forEach(t => fecDrop.addEventListener(t, e => { e.preventDefault(); fecDrop.classList.add('over'); }));
+        ['dragleave', 'drop'].forEach(t => fecDrop.addEventListener(t, e => { e.preventDefault(); fecDrop.classList.remove('over'); }));
+        fecDrop.addEventListener('drop', e => fecUpload(e.dataTransfer.files));
+        fecDrop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fecPick').click(); } });
+        $('#fecPick').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; fecUpload(files); });
+        $('#fecSocs').addEventListener('click', async e => {
+            const ask = e.target.closest('[data-ask]'), rm = e.target.closest('[data-rm]'), cancel = e.target.closest('[data-cancel]');
+            if (ask) { FEC.confirm = ask.dataset.ask; renderFec(); $('#fecSocs [data-cancel]').focus(); }
+            if (cancel) {
+                FEC.confirm = null; renderFec();
+                const back = $(`#fecSocs [data-ask="${CSS.escape(cancel.dataset.cancel)}"]`); if (back) back.focus();
+            }
+            if (rm) {
+                const key = rm.dataset.rm, society = (FEC.data.societies.find(s => key.startsWith(s.id)) || {}).id;
+                FEC.confirm = null; fecError('');
+                try {
+                    const r = await fetch('/api/fec/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                               body: JSON.stringify({ society, closing: key.slice(society.length) }) });
+                    const body = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(body.error || 'Retrait refusé.');
+                    FEC.data = body.state;
+                } catch (err) { fecError(err.message || 'Retrait impossible.'); }
+                renderFec();
+                const head = $(`#fecSocs [data-soc="${CSS.escape(society)}"]`); if (head) head.focus();
+            }
+        });
+        loadFec();
 
         renderAll();
     })();
