@@ -116,7 +116,8 @@ class G1CommandeReelle(unittest.TestCase):
         self.assertEqual(got, {f"{C2_ORDER}_4.pdf", f"{C2_ORDER}_5.pdf"})
         text = " ".join(" ".join(w) for w in step.report.warnings)
         self.assertIn("PDF du récapitulatif Amazon impossible", text)
-        self.assertIn("récapitulatif non joint", text)
+        self.assertNotIn("récapitulatif joint", text)
+        self.assertIn("159,72 € le", text)
 
     def test_total_du_recapitulatif_different_de_la_somme_des_debits_decision(self):
         rec = Recorder({"total": 631.0, "discount": 10.47})
@@ -239,3 +240,94 @@ class G1Cas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class G1Relecture(unittest.TestCase):
+    """Corrections après relecture : reconnexion, « Réessayer », pièce refusée, remise citée à bon escient."""
+
+    def setUp(self):
+        self.docs = documents(C2_ORDER, range(1, 8))
+
+    def test_la_remise_n_est_pas_citee_quand_il_manque_un_debit(self):
+        step, _ = step_for(C2_TXS, {C2_ORDER: self.docs}, Recorder({"total": 631.0, "discount": 10.47}))
+        (transaction, found), = step.prepare()
+        self.assertNotIn("remise", amazon.decision_item(transaction, found)["cause"])
+
+    def test_reessayer_relit_le_recapitulatif(self):
+        rec = Recorder(IOError("délai dépassé"))
+        step, attached = step_for(C2_TXS, {C2_ORDER: self.docs}, rec)
+        (transaction, found), = step.prepare()
+        self.assertEqual(found["kind"], "partial")
+        rec.summary = C2_SUMMARY
+        found = step.find(transaction, refresh=True)
+        self.assertEqual((found["kind"], found.get("gap")), ("ok", 1.22))
+        self.assertEqual(rec.reads, [C2_ORDER, C2_ORDER])
+
+    def test_recapitulatif_refuse_par_qonto_les_factures_restent_jointes(self):
+        attached = []
+
+        def attach(transaction, path, name):
+            if name.endswith("_recapitulatif.pdf"):
+                return False
+            attached.append((transaction["id"], name))
+            return True
+        rec = Recorder(C2_SUMMARY)
+        step = amazon.AmazonStep("adn-dev", 2026, 12, attach, Report(),
+                                 invoices_for_order=lambda o: self.docs if o == C2_ORDER else [],
+                                 transactions=C2_TXS, order_summary=rec.read, summary_pdf=rec.pdf)
+        self.assertEqual(step.prepare(), [])
+        self.assertIn(("t159", f"{C2_ORDER}_4.pdf"), attached)
+        text = " ".join(" ".join(w) for w in step.report.warnings)
+        self.assertNotIn("récapitulatif joint", text)
+
+
+class FakeBrowser:
+    def __init__(self, fails):
+        self.fails, self.opened = fails, []
+
+    def order_summary(self, order):
+        if self.fails:
+            self.fails -= 1
+            raise amazon.AmazonLoginRequired()
+        return SUMMARY_TEXT, b"%PDF-1.4 page lue"
+
+    def open_summary(self, order):
+        self.opened.append(order)
+
+
+class ReconnexionDuRecapitulatif(unittest.TestCase):
+    def test_connexion_redemandee_puis_lecture_et_pdf_de_la_meme_page(self):
+        fake = FakeBrowser(fails=1)
+        original = amazon.browser
+        amazon.browser = lambda: fake
+        try:
+            step = amazon.AmazonStep("adn-dev", 2026, 12, lambda *a: True, Report(), transactions=[])
+            self.assertEqual(step._read_order_summary(C2_ORDER), C2_SUMMARY)
+            dest = os.path.join(step._tmp, "r.pdf")
+            step._make_summary_pdf(C2_ORDER, dest)
+        finally:
+            amazon.browser = original
+        self.assertEqual(fake.opened, [C2_ORDER])
+        with open(dest, "rb") as handle:
+            self.assertEqual(handle.read(), b"%PDF-1.4 page lue")
+
+    def test_pdf_absent_de_la_lecture_erreur_sans_seconde_requete(self):
+        step = amazon.AmazonStep("adn-dev", 2026, 12, lambda *a: True, Report(), transactions=[])
+        with self.assertRaises(IOError):
+            step._make_summary_pdf(C2_ORDER, os.path.join(step._tmp, "r.pdf"))
+
+    def test_attente_de_connexion_terminee_seulement_sur_le_recapitulatif(self):
+        class Page:
+            url = ""
+        b = amazon.AmazonBrowser(session=object())
+        b._page = Page()
+        b._summary_order = C2_ORDER
+        for url, ok in [("https://www.amazon.fr/your-orders/orders", False),
+                        ("https://www.amazon.fr/ap/signin?max_auth_age=3600", False),
+                        ("https://evil.example/gp/css/summary/print.html", False),
+                        (amazon.SUMMARY_URL.format(C2_ORDER), True)]:
+            Page.url = url
+            self.assertEqual(b._logged_in(), ok, url)
+        b._summary_order = None
+        Page.url = "https://www.amazon.fr/your-orders/orders"
+        self.assertTrue(b._logged_in())

@@ -229,10 +229,6 @@ class AmazonBrowser(chrome.SiteBrowser):
     name = "Amazon"
     home_url = ORDERS_URL
 
-    def _logged_in(self):
-        url = self._page.url
-        return "/ap/" not in url and ("order-history" in url or "/your-orders" in url)
-
     def _on_login_page(self):
         return "/ap/" in self._page.url
 
@@ -258,10 +254,6 @@ class AmazonBrowser(chrome.SiteBrowser):
         now = self._session_cookies()
         return any(now.get(name) and now.get(name) != getattr(self, "_cookies_before", {}).get(name)
                    for name in self.SESSION_COOKIES)
-
-    def _after_login(self):
-        self._page.goto(self.home_url, wait_until="domcontentloaded")
-        return True
 
     def invoice_links(self, order_id):
         links = self._page.evaluate("""async (order) => {
@@ -303,35 +295,65 @@ class AmazonBrowser(chrome.SiteBrowser):
             return []
         raise IOError("historique des commandes illisible (aucune commande affichée)")
 
-    def _summary_page(self, order):
-        """Affiche le récapitulatif imprimable d'une commande et renvoie son texte (spec 013, F-G2)."""
+    _summary_order = None   # pendant l'attente de connexion du récapitulatif (spec 013)
+
+    def _logged_in(self):
+        if self._summary_order:
+            url = urlparse(self._page.url)
+            return url.netloc == "www.amazon.fr" and url.path == SUMMARY_PATH
+        url = self._page.url
+        return "/ap/" not in url and ("order-history" in url or "/your-orders" in url)
+
+    def _after_login(self):
+        target = SUMMARY_URL.format(self._summary_order) if self._summary_order else self.home_url
+        self._page.goto(target, wait_until="domcontentloaded")
+        return True
+
+    def open_summary(self, order):
+        """
+        Amazon redemande la connexion pour le récapitulatif quand elle date de plus d'une heure
+        (`max_auth_age=3600`), alors que l'historique reste ouvert : `open()` n'y suffit pas.
+        On affiche la fenêtre sur le récapitulatif et on attend qu'il s'affiche (spec 013).
+        """
+        self.session.show()
+        self._page = self.session.page(self.name)
+        self._summary_order = order
+        try:
+            self._page.goto(SUMMARY_URL.format(order), wait_until="domcontentloaded")
+            if self._logged_in():
+                return
+            self.notify(f"{self.name} : Amazon redemande la connexion pour le récapitulatif de la commande {order}. "
+                        "Connecte-toi dans la fenêtre Chrome ouverte, l'application attend.")
+            self._wait_login()
+            self.notify(f"{self.name} : connexion détectée, reprise.")
+        finally:
+            self._summary_order = None
+
+    def order_summary(self, order):
+        """
+        Spec 013, F-G2 : une seule lecture du récapitulatif imprimable : (texte affiché, PDF ou None).
+        Le PDF est celui de la page qui a été lue ; None si Chrome n'a pas pu l'imprimer.
+        """
+        self._page = self.session.page(self.name)       # recréé si la session a été relancée
         self._page.goto(SUMMARY_URL.format(order), wait_until="domcontentloaded")
-        if "/ap/" in self._page.url:
+        url = urlparse(self._page.url)
+        if url.path.startswith("/ap/"):
             raise AmazonLoginRequired()
-        if urlparse(self._page.url).path != SUMMARY_PATH:     # captcha, erreur : jamais pris pour le récapitulatif
-            raise IOError(f"récapitulatif de commande non affiché ({urlparse(self._page.url).path})")
-        return self._page.evaluate("() => document.body.innerText")
-
-    def order_summary_text(self, order):
-        return self._summary_page(order)
-
-    def order_summary_pdf(self, order, dest):
-        """PDF du récapitulatif tel qu'affiché (spec 013, F-G2) : `page.pdf` en mode sans fenêtre, sinon l'impression CDP."""
-        if parse_order_summary(self._summary_page(order), order) is None:
-            raise IOError("récapitulatif de commande illisible")
-        if self.session.headless:
-            data = self._page.pdf(print_background=True)
-        else:
+        if url.netloc != "www.amazon.fr" or url.path != SUMMARY_PATH:   # captcha, erreur : jamais pris pour le récapitulatif
+            raise IOError(f"récapitulatif de commande non affiché ({url.netloc}{url.path})")
+        text = self._page.evaluate("() => document.body.innerText")
+        try:
+            data = self._page.pdf(format="A4", print_background=True)
+        except Exception:
             import base64
             client = self.context.new_cdp_session(self._page)
             try:
-                data = base64.b64decode(client.send("Page.printToPDF", {"printBackground": True})["data"])
+                data = base64.b64decode(client.send("Page.printToPDF", {
+                    "printBackground": True, "paperWidth": 8.27, "paperHeight": 11.69})["data"])
             finally:
                 client.detach()
-        if not data.startswith(b"%PDF"):
-            raise IOError("PDF du récapitulatif invalide")
-        with open(dest, "wb") as handle:
-            handle.write(data)
+        return text, (data if data and data.startswith(b"%PDF") else None)
+
 
     def download(self, url, dest, attempts=3, pause=3.0):
         """Télécharge un PDF ; Amazon répond parfois 503 quand les demandes s'enchaînent : on réessaie."""
@@ -686,7 +708,7 @@ def _try_gap(transaction, order, units, gap_context, extra):
     summary = read_summary(order)
     if not summary:
         return None
-    if summary.get("discount"):
+    if summary.get("discount") and sum(_cents(t) for t in known) == int(round(summary["total"] * 100)):
         extra["discount"] = summary["discount"]
     result = plan_gap(known, units, summary, order, owners)
     if result["state"] != "ok" or transaction["id"] not in result["plan"]:
@@ -860,6 +882,7 @@ class AmazonStep(sources.Step):
         self._summary_pdf = summary_pdf or self._make_summary_pdf          # (order, chemin) -> écrit le PDF
         self._summaries = {}            # récapitulatifs déjà lus : une seule lecture par commande (spec 013)
         self._summary_files = {}        # PDF de récapitulatif déjà produits (ou None : impossible)
+        self._summary_pdfs = {}         # PDF imprimé lors de la lecture du récapitulatif (une seule requête)
         self._cache = {}
         self._pages = {}                # pages de l'historique déjà lues : {(année, début): [textes]}
         self._done = set()              # transactions dont les factures sont jointes (spec 012)
@@ -886,19 +909,20 @@ class AmazonStep(sources.Step):
     def _read_order_summary(self, order):
         amazon = browser()
         try:
-            text = amazon.order_summary_text(order)
+            text, pdf = amazon.order_summary(order)
         except AmazonLoginRequired:
-            amazon.open()
-            text = amazon.order_summary_text(order)
+            amazon.open_summary(order)
+            text, pdf = amazon.order_summary(order)
+        self._summary_pdfs[order] = pdf
         return parse_order_summary(text, order)
 
     def _make_summary_pdf(self, order, dest):
-        amazon = browser()
-        try:
-            amazon.order_summary_pdf(order, dest)
-        except AmazonLoginRequired:
-            amazon.open()
-            amazon.order_summary_pdf(order, dest)
+        """Le PDF de la page lue par `_read_order_summary` : jamais une seconde requête."""
+        data = self._summary_pdfs.get(order)
+        if not data:
+            raise IOError("Chrome n'a pas pu imprimer le récapitulatif")
+        with open(dest, "wb") as handle:
+            handle.write(data)
 
     def _summary(self, order):
         """Récapitulatif de la commande, lu une seule fois ; None (et erreur au rapport) s'il est illisible."""
@@ -1025,6 +1049,8 @@ class AmazonStep(sources.Step):
             return {"kind": "unknown", "order": None}
         if refresh:
             self.invoices(parsed[0], refresh=True)
+            for cache in (self._summaries, self._summary_files, self._summary_pdfs):
+                cache.pop(parsed[0], None)
         try:
             return find_invoice(transaction, self.invoices, self._used, self._siblings(transaction), self._used_units,
                                 self._gap_context(transaction, parsed[0]))
@@ -1039,15 +1065,12 @@ class AmazonStep(sources.Step):
     def _attach(self, transaction, found):
         """Joint chaque PDF concerné une seule fois (une commande peut en compter plusieurs)."""
         files = list(found.get("files") or [found["file"]])
-        if found.get("gap"):
-            summary = self._summary_file(found["order"])
-            if summary:
-                files.append(summary)
+        summary = self._summary_file(found["order"]) if found.get("gap") else None
         attached = self._attached.setdefault(transaction["id"], set())
-        for path in files:
+        for path in files + ([summary] if summary else []):
             if path not in attached and self.attach(transaction, path, os.path.basename(path)):
                 attached.add(path)
-        done = all(path in attached for path in files)
+        done = all(path in attached for path in files)     # le récapitulatif n'est qu'une trace : jamais bloquant
         if done:
             self._used.update(files)
             self._used_units.update(found.get("units") or [])
@@ -1055,11 +1078,11 @@ class AmazonStep(sources.Step):
             if found.get("inferred") and found.get("order"):
                 self._claimed.add(found["order"])
             if found.get("gap"):
+                joined = summary in attached if summary else False
                 self.report.warning("Remise Amazon absente des factures",
-                                    f"{euros(found['gap'])} le {day(transaction)} (commande {found['order']}) : "
+                                    f"{euros(transaction['amount'])} le {day(transaction)} (commande {found['order']}) : "
                                     f"remise Amazon de {euros(found['gap'])} absente des factures"
-                                    + (", récapitulatif joint" if self._summary_files.get(found["order"]) else
-                                       ", récapitulatif non joint"))
+                                    + (", récapitulatif joint" if joined else ""))
         return done
 
     def link(self, transaction, found):
