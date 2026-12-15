@@ -261,3 +261,55 @@ label.tg:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 50%,
 @media (prefers-reduced-transparency: reduce) {
   .bar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* Onglets de la barre et onglet « FEC du cabinet » (spec 011, F2) */
+.g-teal { background: #0f8a8a; }
+.tabs { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill); }
+.tabs button { position: relative; border: 0; background: none; font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--label);
+  height: 26px; padding: 0 14px; border-radius: 7px; cursor: pointer; transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
+.tabs button[aria-selected="true"] { background: var(--elev); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); font-weight: 600; }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tab-dot { position: absolute; top: 3px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange-icon); }
+.fec-head h1 { font-size: 26px; letter-spacing: -.02em; line-height: 1.1; }
+.lede { color: var(--label-2); font-size: 14px; margin-top: 6px; max-width: 64ch; }
+.drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 20px; border-radius: 16px; text-align: center; cursor: pointer;
+  border: 1.5px dashed var(--sep-strong); background: var(--cell); color: var(--label-2);
+  transition: border-color .15s, background-color .15s, transform .15s var(--ease); }
+.drop:hover { border-color: var(--accent); }
+.drop:active { transform: scale(.995); }
+.drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drop.over { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--cell)); transform: scale(1.01); }
+.drop[aria-busy="true"] { cursor: progress; }
+.drop-ic { width: 28px; height: 28px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.drop-t { font-weight: 600; font-size: 15px; color: var(--label); }
+.drop-s { font-size: 12.5px; }
+.batch .cell, .hist .cell { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.fname { font-family: var(--mono); font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere; }
+.st-ic { width: 30px; height: 30px; display: grid; place-items: center; }
+.st-ic svg { width: 20px; height: 20px; }
+.fspin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--fill); border-top-color: var(--accent); animation: rot .8s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.why { color: var(--red); }
+.fec-socs .cell { align-items: start; }
+.fec-socs code { font-family: var(--mono); font-size: 12px; }
+.ex { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; font-size: 13px; }
+.ex::before { content: ""; position: absolute; left: 60px; right: 0; margin-top: -7px; border-top: 1px solid var(--sep); }   /* comme les autres lignes : jusqu'au bord de la cellule */
+.ex .n { color: var(--label-2); font-variant-numeric: tabular-nums; }
+.ex.fresh { animation: flash 1.4s var(--ease); }
+@keyframes flash { from { background: var(--green-fill); } to { background: transparent; } }
+.link { border: 0; background: none; color: var(--red); font: 500 12.5px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; padding: 6px 8px; border-radius: 6px; }
+.link:hover { background: var(--red-fill); }
+.confirm { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--label-2); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.hist .t { font-size: 13.5px; }
+.hist .s { overflow-wrap: anywhere; }
+.empty { padding: 14px 16px; color: var(--label-2); font-size: 13px; }
+.fec-error { background: var(--red-fill); color: var(--red); border-radius: 12px; padding: 12px 16px; font-size: 13.5px; }
+@media (max-width: 700px) {
+  .bar { padding: 0 10px; }
+  .runstate #runStateText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ex { grid-template-columns: minmax(0, 1fr); } .ex .link { justify-self: start; margin-left: -8px; }
+  .fec-socs .cell { grid-template-columns: 30px minmax(0, 1fr); } .fec-socs .cell > .chips { grid-column: 2; justify-content: flex-start; }
+  .batch .cell, .hist .cell { grid-template-columns: 30px minmax(0, 1fr); } .batch .cell > .chips, .hist .cell > .chips { grid-column: 2; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .fspin { animation: none !important; } .drop.over { transform: none; } }

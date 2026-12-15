@@ -10,4 +10,6 @@ python-dateutil
 Pillow
 urllib3<2.0.0
 PySimpleGUI
-flaskplaywright
+flask
+playwright
+pypdf

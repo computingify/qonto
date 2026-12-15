@@ -18,7 +18,7 @@ import releve  # noqa: E402
 HEADER = "\t".join(fec.FEC_COLUMNS)
 
 
-def fec_line(journal, num, date, compte, aux="", auxlib="", piece="P1", lib="LIB", debit="0,00", credit="0,00", let="",
+def fec_line(journal, num, date, compte, aux="", auxlib="", piece="PIECE-2026-0001", lib="LIB", debit="0,00", credit="0,00", let="",
              complib=""):
     return "\t".join([journal, journal, str(num), date, compte, complib, aux, auxlib, piece, date, lib, debit, credit,
                       let, "", date, "", ""])
@@ -94,7 +94,7 @@ def test_collision_with_a_code_created_in_the_same_run(tmp_path):
 # Lecture des FEC, apprentissage, imputation
 # ---------------------------------------------------------------------------------------------------------------------
 
-def bank_pair(num, date, third_code, cents, aux_lib, debit_bank=False, piece="B"):
+def bank_pair(num, date, third_code, cents, aux_lib, debit_bank=False, piece="BANQUE-2026-001"):
     """Écriture de banque à 2 lignes : banque contre tiers (débit de la banque si `debit_bank`)."""
     amount = f"{cents // 100},{cents % 100:02d}"
     tiers = "411" if debit_bank else "401"
@@ -211,18 +211,29 @@ def test_adn_dev_paid_invoice_is_sure_when_the_fec_knows_the_invoice(tmp_path):
 # Écritures, équilibre, lettrage, format du FEC
 # ---------------------------------------------------------------------------------------------------------------------
 
-def attachments_for(tmp_path, txid, data=b"%PDF-1.4\n%%EOF\n", name="facture.pdf"):
+def valid_pdf(pages=1, width=200):
+    """Un vrai PDF (pages blanches) : le FEC contrôle que chaque PDF s'ouvre."""
+    pypdf = pytest.importorskip("pypdf")
+    writer = pypdf.PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=width, height=300)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def attachments_for(tmp_path, txid, data=None, name="facture.pdf"):
     path = tmp_path / f"{txid}_{name}"
-    path.write_bytes(data)
+    path.write_bytes(data or valid_pdf())
     return {txid: [{"path": str(path), "name": name, "sha256": "x"}]}
 
 
 def purchase_ledger(tmp_path):
     return ledger_from(
-        bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE", piece="B1") +
-        [fec_line("AC", 9, "20261101", "401", "FGOOGLE", "GOOGLE", piece="5263", credit="8,16"),
-         fec_line("AC", 9, "20261101", "62310100", piece="5263", debit="6,80", complib="Annonces"),
-         fec_line("AC", 9, "20261101", "44566000", piece="5263", debit="1,36")], tmp_path)
+        bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE", piece="BANQUE-2026-001") +
+        [fec_line("AC", 9, "20261101", "401", "FGOOGLE", "GOOGLE", piece="ACHAT-2026-5263", credit="8,16"),
+         fec_line("AC", 9, "20261101", "62310100", piece="ACHAT-2026-5263", debit="6,80", complib="Annonces"),
+         fec_line("AC", 9, "20261101", "44566000", piece="ACHAT-2026-5263", debit="1,36")], tmp_path)
 
 
 def test_bank_and_purchase_entries_are_balanced_and_lettered(tmp_path):
@@ -254,9 +265,9 @@ def test_no_purchase_entry_for_a_new_supplier_or_without_receipt(tmp_path):
 
 def test_purchase_without_vat_when_the_last_invoice_had_none(tmp_path):
     ledger = ledger_from(
-        bank_pair(1, "20261101", "FASSUR", 500, "ASSUR", piece="B1") +
-        [fec_line("AC", 9, "20261101", "401", "FASSUR", "ASSUR", piece="A1", credit="5,00"),
-         fec_line("AC", 9, "20261101", "61600000", piece="A1", debit="5,00")], tmp_path)
+        bank_pair(1, "20261101", "FASSUR", 500, "ASSUR", piece="BANQUE-2026-001") +
+        [fec_line("AC", 9, "20261101", "401", "FASSUR", "ASSUR", piece="ACHAT-2026-0001", credit="5,00"),
+         fec_line("AC", 9, "20261101", "61600000", piece="ACHAT-2026-0001", debit="5,00")], tmp_path)
     knowledge = fec.learn(ledger, [tx(1, "debit", 500, "Assur", when="2026-11-01")])
     planner = fec.Planner("solio", 2027, 1, knowledge)
     planner.plan([tx(7, "debit", 600, "Assur", when="2027-01-05")], ["BQ-2701-001"], attachments_for(tmp_path, "tx7"))
@@ -464,7 +475,7 @@ def test_statement_uses_the_restyled_template_with_fec_imputation(tmp_path):
     knowledge = fec.learn(ledger, [tx(1, "debit", 816, "Google", when="2026-11-01")])
     planner = fec.Planner("solio", 2027, 1, knowledge)
     out = tmp_path / "out"
-    attachments = {"tx1": [receipt(tmp_path)]}
+    attachments = {"tx1": [receipt(tmp_path, data=valid_pdf())]}
     path = releve.produce("solio", 2027, 1, str(out), january_transactions(), attachments, planner=planner)
     text = open(path, encoding="utf-8").read()
     data = json.loads(releve.DATA_PATTERN.search(text).group(1))

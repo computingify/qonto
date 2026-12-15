@@ -156,8 +156,8 @@ GuestFlow, pour automatiser au maximum.
   latin-1, CRLF, dates `AAAAMMJJ`, virgule décimale, comptes de tiers en
   `CompteNum` 401/411 + `CompAuxNum`) et un PDF par pièce.
 - **Justificatifs** : ACD ne rattache que des PDF. Une photo est mise dans un
-  PDF **sans réencodage** (le JPEG est embarqué tel quel, mêmes pixels). La
-  liaison écriture ↔ PDF est à confirmer par un import d'essai chez le cabinet.
+  PDF **sans réencodage** (le JPEG est embarqué tel quel, mêmes pixels). Un seul
+  PDF par pièce, nommé `<PieceRef>.pdf` (voir « Fiabilité de l'import dans ACD »).
 - **Journaux** :
   1. `BQ` (banque) : `51200000` contre la contrepartie, comme décrit plus bas.
   2. `AC` (achats), pour chaque débit qui a un justificatif et dont la
@@ -217,9 +217,80 @@ GuestFlow, pour automatiser au maximum.
      Si le code construit est déjà pris par un autre tiers, on ajoute un
      chiffre (« Brico Leclerc » donne `FBRICO2`, `FBRICO` étant Brico Dépôt).
   6. **Aucun nom exploitable** (tiers Qonto vide) : `47100000`, « à vérifier ».
-- Les FEC se déposent dans `fec/<societe>/` (dossier ignoré par git, jamais
+- Les FEC se rangent dans `fec/<societe>/` (dossier ignoré par git, jamais
   mis dans le zip). L'outil lit tous les fichiers à chaque génération. Une
-  transaction présente dans deux FEC prend l'imputation du plus récent.
+  transaction présente dans deux FEC prend l'imputation du plus récent. On ne
+  les y copie pas à la main : on les dépose dans l'onglet « FEC du cabinet ».
+
+#### Onglet « FEC du cabinet » (demande d'Adrien du 15/12/2026)
+
+Maquette : `maquette-import-fec.html`. Même principe que l'import de Boursicot.
+
+- La barre de l'app porte deux onglets : « Mois » (l'écran actuel, inchangé) et
+  « FEC du cabinet ».
+- **Dépôt** : glisser-déposer ou choix de fichiers, plusieurs à la fois, `.txt`
+  ou `.zip` (chaque FEC du zip est lu), les trois sociétés en vrac. La société
+  se reconnaît au SIREN en tête du nom (`<SIREN>FEC<AAAAMMJJ>`), comparé aux
+  `qonto.<société>.siren` de `confidential.json` ; la date du nom est la
+  clôture de l'exercice.
+- **Contrôle avant rangement** : 18 colonnes nommées selon la norme, dates
+  lisibles, chaque écriture équilibrée. Un fichier refusé n'est pas rangé ; la
+  raison s'affiche en rouge.
+- **Résultat par fichier** :
+  - « Importé » : exercice nouveau ;
+  - « Remplacé » : nouvelle version d'un exercice déjà connu (même société, même
+    clôture). L'ancienne est remplacée pour ne pas apprendre deux fois ;
+  - « Déjà importé » : contenu identique à un fichier déjà rangé (empreinte
+    SHA-256 du contenu, quel que soit le nom). On le dit avec la date du premier
+    import, et on ne fait rien d'autre ;
+  - « Refusé », avec la raison.
+- **Ce que l'outil connaît** : par société, les exercices rangés (clôture,
+  date de réception, nombre d'écritures et de tiers), le SIREN, et l'état :
+  « À jour », « Aucun FEC », « SIREN manquant » (avec la clé à ajouter).
+- **Rappel trimestriel** (choix d'Adrien) : pastille sur l'onglet et chip
+  « FEC du trimestre à demander » sur la société quand le dernier FEC reçu a
+  plus de 3 mois.
+- **Retirer** (choix d'Adrien) : bouton « Retirer » sur chaque exercice, avec
+  confirmation ; le fichier quitte `fec/<société>/`.
+- **Imports précédents** : l'historique des dépôts, du plus récent au plus
+  ancien, gardé dans `fec/imports.json`.
+
+#### Fiabilité de l'import dans ACD (demande d'Adrien du 15/12/2026)
+
+« Je ne veux pas qu'elle fasse notre débugger. » Tout ce qui peut se vérifier
+de notre côté l'est avant le premier envoi :
+
+- **Même dialecte que les FEC du cabinet** : ses FEC sont des exports d'ACD.
+  Le FEC du mois reprend exactement leur forme, lue sur le plus récent :
+  intitulés et ordre des colonnes, séparateur, encodage, fins de ligne, format
+  des dates et des montants, longueur des comptes généraux, forme des codes
+  auxiliaires, longueur maximale des `PieceRef`. Un test vérifie que notre FEC
+  relu avec le lecteur des FEC du cabinet redonne les mêmes écritures.
+- **Contrôle de conformité avant écriture** (règles de l'article A47 A-1 du LPF,
+  celles de l'outil Test Compta Démat de la DGFiP) : 18 colonnes dans l'ordre,
+  champs obligatoires remplis, dates valides et dans le mois, `EcritureNum`
+  continus par journal, chaque écriture équilibrée, `CompAuxNum` et
+  `CompAuxLib` ensemble ou absents, `EcritureLet` et `DateLet` ensemble ou
+  absents, montants positifs avec deux décimales, `Montantdevise`/`Idevise`
+  vides, libellés sans tabulation ni retour à la ligne, transcriptibles dans
+  l'encodage. Une anomalie bloque le FEC (en rouge, avec la ligne fautive) ;
+  le relevé et le zip du mois partent quand même.
+- **Pièces jointes** : ACD rattache un PDF à une écriture par son nom, qui doit
+  être exactement la référence de la pièce. Chaque pièce a donc **un seul** PDF
+  nommé `<PieceRef>.pdf` ; plusieurs justificatifs d'une même pièce sont
+  fusionnés dans ce PDF, dans l'ordre. `PieceRef` n'utilise que des lettres,
+  chiffres et tirets. Un test vérifie que chaque PDF du zip correspond à une
+  `PieceRef` du FEC, et que chaque PDF est lisible.
+- **Pas de doublon côté ACD** : ACD ne détecte pas les doublons. Le registre des
+  mois exportés interdit de refaire un mois.
+- **Essai à blanc avant janvier** : une fois les FEC du cabinet déposés et les
+  SIREN remplis, l'outil produit le FEC d'un mois passé (novembre 2026) sans
+  l'inscrire au registre. On le passe au contrôle de conformité, et on compare
+  ses imputations à ce que le cabinet a réellement saisi ce mois-là. Les écarts
+  sont corrigés avant le premier envoi.
+- Reste invérifiable de notre côté : le paramétrage propre au dossier ACD du
+  cabinet. Le premier import reste « à l'essai », mais il ne doit rien révéler
+  que les contrôles ci-dessus auraient pu trouver.
 - **Relevé HTML** : le compte affiché devient celui du cabinet (`401 · FGOOGLE`,
   libellé du FEC). La marque « PCG » ne reste que si aucun FEC n'est présent.
   « À vérifier » donne sa raison.
