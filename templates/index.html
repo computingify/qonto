@@ -867,13 +867,14 @@
             imported: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--green-icon)"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
             replaced: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--accent)"/><path d="M16.5 10a4.8 4.8 0 0 0-8.6-1.2M7.5 14a4.8 4.8 0 0 0 8.6 1.2M8 6.5v2.6h2.6M16 17.5v-2.6h-2.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
             duplicate: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--label-3)"/><path d="M8 12h8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+            older: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--label-3)"/><path d="M12 7v5l3 2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
             refused: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--red-icon)"/><path d="M12 7v6M12 16.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
         };
         const FEC_CHIP = {
             imported: '<span class="chip ok">Importé</span>', replaced: '<span class="chip info">Remplacé</span>',
-            duplicate: '<span class="chip">Déjà importé</span>', refused: '<span class="chip warn">Refusé</span>',
+            duplicate: '<span class="chip">Déjà importé</span>', older: '<span class="chip warn">Plus ancien</span>', refused: '<span class="chip warn">Refusé</span>',
         };
-        const sirenFmt = s => s.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
+        const sirenFmt = s => esc(s).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
 
         function fecError(text) {
             const box = $('#fecError');
@@ -918,7 +919,7 @@
             FEC.fresh = null;
         }
         function resultText(r) {
-            if (r.status === 'refused') return `<span class="why">${esc(r.detail)}</span> · le fichier n'est pas rangé.`;
+            if (r.status === 'refused' || r.status === 'older') return `<span class="why">${esc(r.detail)}</span> · le fichier n'est pas rangé.`;
             const soc = (FEC.data && FEC.data.societies.find(s => s.id === r.society)) || {};
             const c = r.closing || '';
             const base = `${esc(soc.name || r.society)} · exercice clos le ${esc(c.slice(6, 8))}/${esc(c.slice(4, 6))}/${esc(c.slice(0, 4))} · ${fecPlural(r.entries, 'écriture')}`;
@@ -976,6 +977,12 @@
                 renderFec();
                 const head = $(`#fecSocs [data-soc="${CSS.escape(society)}"]`); if (head) head.focus();
             }
+        });
+        $('#fecSocs').addEventListener('keydown', e => {
+            if (e.key !== 'Escape' || !FEC.confirm) return;
+            const key = FEC.confirm;
+            FEC.confirm = null; renderFec();
+            const back = $(`#fecSocs [data-ask="${CSS.escape(key)}"]`); if (back) back.focus();
         });
         loadFec();
 

@@ -292,8 +292,8 @@ label.tg:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 50%,
 .why { color: var(--red); }
 .fec-socs .cell { align-items: start; }
 .fec-socs code { font-family: var(--mono); font-size: 12px; }
-.ex { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--sep); font-size: 13px; }
-.ex:first-of-type { border-top: 0; margin-top: 6px; }
+.ex { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; font-size: 13px; }
+.ex::before { content: ""; position: absolute; left: 60px; right: 0; margin-top: -7px; border-top: 1px solid var(--sep); }   /* comme les autres lignes : jusqu'au bord de la cellule */
 .ex .n { color: var(--label-2); font-variant-numeric: tabular-nums; }
 .ex.fresh { animation: flash 1.4s var(--ease); }
 @keyframes flash { from { background: var(--green-fill); } to { background: transparent; } }
