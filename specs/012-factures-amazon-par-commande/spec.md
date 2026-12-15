@@ -165,3 +165,30 @@ débités le 02/10/2026 = commande 406-4246178-1414720 du 30/09 (total
   commandes (F-F4).
 - **F3** — Débits sans référence (15/12/2026) : **chercher par date et
   montant** dans l'historique des commandes (F-F5), unicité exigée.
+
+## Précisions après relecture et rejeu sur données réelles (15/12/2026)
+
+- **Débits déjà justifiés** : tous les débits Qonto connus de la commande
+  (déjà justifiés, ou d'une autre période) entrent dans la répartition et
+  gardent leur part des factures ; on ne leur joint rien. Une facture jointe
+  lors d'une exécution précédente n'est jamais rejointe à un autre débit.
+- **Trop de combinaisons** (garde-fou de la recherche) : règle par référence
+  de paiement de la spec 005, jamais une décision « ambiguë » par défaut.
+- **Historique (F-F5)** : une page n'est « vide » que si le compteur
+  « N commandes passées » le confirme ; page non affichée (captcha, délai,
+  autre adresse) → erreur signalée, aucune pièce jointe. Recherche réservée
+  aux libellés Amazon de la boutique (« AMAZON PAYMENTS », « Amazon Prime »,
+  « AMZN Mktp », « Amazon.fr », « AMZNBusiness », « AMAZON EU SARL ») sans
+  n° de commande dans la référence ; jamais AWS.
+- **Téléchargement** : Amazon répond parfois 503 quand les demandes
+  s'enchaînent → jusqu'à 3 essais espacés.
+- **Liens de facture S3** (`generated_invoices_v2/….pdf`) acceptés, en plus
+  de `/documents/download/`. Certains vendeurs n'y mettent qu'un **reçu**
+  (« n'a pas valeur de facture ») : son montant n'est pas lu, il reste une
+  décision avec « Joindre quand même ».
+- Intitulé anglais « Total payable » lu.
+
+Rejeu du 15/12/2026 (ADN Dev septembre à décembre 2026, Solio janvier et
+février 2026, sans rien joindre) : tout est joint automatiquement sauf
+3 décisions justifiées — 159,72 € (écart de 1,22 €), 18,17 € (factures de
+43,06 € : paiement mixte) et 9,59 € (reçu sans valeur de facture).

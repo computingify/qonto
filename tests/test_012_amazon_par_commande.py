@@ -392,17 +392,23 @@ class F5Historique(unittest.TestCase):
 
 
 class FakePage:
-    def __init__(self, texts, url="https://www.amazon.fr/your-orders/orders"):
+    def __init__(self, texts, url="https://www.amazon.fr/your-orders/orders", header="74 commandes passées dans",
+                 container=True):
         self.texts, self.url, self.gotos, self.waited = texts, url, [], []
+        self.header, self.container = header, container
 
     def goto(self, url, **_):
         self.gotos.append(url)
 
     def wait_for_selector(self, selector, timeout=None):
         self.waited.append(selector)
+        if selector == amazon.HISTORY_CONTAINER and not self.container:
+            raise TimeoutError()
+        if selector == amazon.CARD_SELECTOR and not self.texts:
+            raise TimeoutError()
 
     def evaluate(self, script, arg=None):
-        return self.texts
+        return self.header if arg == amazon.HISTORY_CONTAINER else self.texts
 
 
 class NavigateurHistorique(unittest.TestCase):
@@ -411,7 +417,121 @@ class NavigateurHistorique(unittest.TestCase):
         browser._page = FakePage(["a", "b"])
         self.assertEqual(browser.order_card_texts(2026, 20), ["a", "b"])
         self.assertEqual(browser._page.gotos, ["https://www.amazon.fr/your-orders/orders?timeFilter=year-2026&startIndex=20"])
-        self.assertIn(".order-card", browser._page.waited[0])
+        self.assertIn(".order-card", browser._page.waited[-1])
+
+    def _browser(self, page):
+        browser = amazon.AmazonBrowser.__new__(amazon.AmazonBrowser)
+        browser._page = page
+        return browser
+
+    def test_fin_de_liste_seulement_si_le_compteur_le_dit(self):
+        self.assertEqual(self._browser(FakePage([])).order_card_texts(2026, 80), [])
+        with self.assertRaises(IOError):        # 74 commandes : la page 20 ne peut pas être vide
+            self._browser(FakePage([])).order_card_texts(2026, 20)
+        with self.assertRaises(IOError):        # compteur absent
+            self._browser(FakePage([], header="")).order_card_texts(2026, 80)
+
+    def test_page_non_affichee_jamais_prise_pour_une_liste_vide(self):
+        with self.assertRaises(IOError):
+            self._browser(FakePage([], url="https://www.amazon.fr/errors/validateCaptcha")).order_card_texts(2026, 0)
+        with self.assertRaises(IOError):
+            self._browser(FakePage([], container=False)).order_card_texts(2026, 0)
+
+    def test_historique_trop_long_signale(self):
+        page = [card("15 décembre 2026", "1,00", "406-0000000-0000001")]
+        with self.assertRaises(IOError):
+            amazon.collect_history(lambda year, start: page, datetime.date(2026, 11, 1), datetime.date(2026, 12, 31))
+
+
+class FakeResponse:
+    def __init__(self, status, body):
+        self.status, self._body, self.ok = status, body, 200 <= status < 300
+
+    def body(self):
+        return self._body
+
+
+class FakeRequest:
+    def __init__(self, responses):
+        self.responses, self.calls = list(responses), 0
+
+    def get(self, url, timeout=None):
+        self.calls += 1
+        return self.responses.pop(0)
+
+
+class Telechargement(unittest.TestCase):
+    def _browser(self, responses):
+        request = FakeRequest(responses)
+
+        class Browser(amazon.AmazonBrowser):
+            context = type("Ctx", (), {"request": request})()
+        return Browser.__new__(Browser), request
+
+    def test_503_reessaye(self):
+        import tempfile
+        browser, request = self._browser([FakeResponse(503, b""), FakeResponse(200, b"%PDF-1.4 x")])
+        dest = os.path.join(tempfile.mkdtemp(), "f.pdf")
+        browser.download("u", dest, pause=0)
+        self.assertEqual(request.calls, 2)
+        self.assertTrue(os.path.exists(dest))
+
+    def test_refus_definitif_sans_reessai(self):
+        browser, request = self._browser([FakeResponse(403, b"")])
+        with self.assertRaises(IOError):
+            browser.download("u", "/nonexistent/f.pdf", pause=0)
+        self.assertEqual(request.calls, 1)
+
+
+# --- Relecture : débits déjà justifiés, combinaisons nombreuses, débits hors historique ----------------
+
+class Relecture(unittest.TestCase):
+    def test_facture_d_un_debit_deja_justifie_jamais_rejointe(self):
+        """T1 (novembre, déjà justifié) garde sa facture ; T2 n'a pas encore la sienne : décision."""
+        docs = [doc("A.pdf", "R1R1R1R1R1R1", "N1", 10.0)]
+        t1 = dict(debit("t1", 10.0, ORD, "R1R1R1R1R1R1", date="2026-11-20"), attachment_ids=["x"])
+        t2 = debit("t2", 10.0, ORD, "R2R2R2R2R2R2")
+        step, attached = make_step([t1, t2], {ORD: docs})
+        pending = step.prepare()
+        self.assertEqual(attached, [])
+        self.assertEqual([t["id"] for t, _ in pending], ["t2"])
+
+    def test_meme_sans_reference_le_debit_justifie_garde_sa_facture(self):
+        docs = [doc("A.pdf", "ZZZZZZZZZZZZ", "N1", 10.0)]
+        t1 = dict(debit("t1", 10.0, ORD, "R1R1R1R1R1R1", date="2026-11-20"), attachment_ids=["x"])
+        t2 = debit("t2", 10.0, ORD, "R2R2R2R2R2R2")
+        step, attached = make_step([t1, t2], {ORD: docs})
+        step.prepare()
+        self.assertEqual(attached, [])
+
+    def test_sept_articles_au_meme_prix_chacun_sa_facture(self):
+        refs = [f"REF{i:09d}" for i in range(7)]
+        docs = [doc(f"{i}.pdf", refs[i], f"N{i}", 7.95) for i in range(7)]
+        txs = [debit(f"t{i}", 7.95, ORD, refs[i]) for i in range(7)]
+        step, attached = make_step(txs, {ORD: docs})
+        self.assertEqual(step.prepare(), [])
+        self.assertEqual(sorted(attached), sorted((f"t{i}", f"{i}.pdf") for i in range(7)))
+
+    def test_un_debit_egal_a_quinze_factures(self):
+        docs = [doc(f"{i}.pdf", "XXXXXXXXXXXX", f"N{i}", 1.0 + i) for i in range(15)]
+        found = amazon.find_invoice(debit("a", sum(1.0 + i for i in range(15)), ORD, "XXXXXXXXXXXX"), lambda o: docs)
+        self.assertEqual((found["kind"], len(found["files"])), ("ok", 15))
+
+    def test_aws_jamais_cherche_dans_l_historique(self):
+        aws = tx("w", 23.45, "", label="AMAZON WEB SERVICES EMEA SARL")
+        calls = []
+        step, attached = make_step([aws], history=lambda a, b: calls.append(1) or [])
+        self.assertEqual(step.find(aws)["kind"], "unknown")
+        self.assertEqual(calls, [])
+
+    def test_reference_avec_commande_sous_un_canal_inconnu(self):
+        other = tx("d", 23.45, "406-1234567-1234567 AMZN Mktp DE 5SC0HUQNCTU0ODQ4", label="AMZN Mktp DE")
+        step, attached = make_step([other], history=lambda a, b: [])
+        self.assertFalse(amazon.history_candidate(other))
+        self.assertEqual(step.find(other)["kind"], "unknown")
+
+    def test_total_payable_anglais_colle(self):
+        self.assertEqual(amazon.parse_invoices("Invoice # X\nTotal payable28,49 €\n")[0][1], 28.49)
 
     def test_session_expiree(self):
         browser = amazon.AmazonBrowser.__new__(amazon.AmazonBrowser)

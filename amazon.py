@@ -18,6 +18,7 @@ import datetime
 import os
 import re
 import tempfile
+import time
 from urllib.parse import urlparse
 
 import browser as chrome
@@ -34,6 +35,7 @@ ORDER_URL = "https://www.amazon.fr/gp/your-account/order-details?orderID={}"
 ASK_INVOICE_URL = "https://www.amazon.fr/gp/help/contact/contact.html?orderID={}"
 HISTORY_URL = "https://www.amazon.fr/your-orders/orders?timeFilter=year-{year}&startIndex={start}"
 CARD_SELECTOR = ".order-card, .js-order-card"
+HISTORY_CONTAINER = ".your-orders-content-container"
 
 PROFILE_DIR = chrome.PROFILE_DIR
 
@@ -46,6 +48,18 @@ def parse_reference(reference):
     if not match:
         return None
     return match.group(1).upper(), match.group(2), match.group(3)
+
+
+# Débits Amazon sans n° de commande cherchés dans l'historique (spec 012, F-F5) : jamais AWS ni une
+# référence qui cite une commande sous un canal inconnu.
+HISTORY_ISSUER_RE = re.compile(r"AMAZON PAYMENTS|AMAZON PRIME|AMZN MKTP|AMAZON\.FR|AMZNBUSINESS|AMAZON EU SARL")
+
+
+def history_candidate(transaction):
+    if re.search(ORDER_RE, normalize(transaction.get("reference")).upper()):
+        return False
+    issuer = sources.issuer(transaction)
+    return "WEB SERVICES" not in issuer and "AWS" not in issuer.split() and bool(HISTORY_ISSUER_RE.search(issuer))
 
 
 def is_amazon(transaction):
@@ -71,7 +85,7 @@ AMOUNT = r"(?:(-?[\d  .]*\d,\d{2})\s*(?:€|EUR\b)|EUR\s*(-?\d[\d ]*\.\d{2})(?!\
 # Intitulés du total d'un document : français (Amazon), allemand, anglais et français (vendeurs tiers).
 STRONG_TOTAL_RE = re.compile(
     r"(?:Total à payer|Rechnungsbetrag|Gesamtpreis(?:\s+Euro)?(?:\s+EUR)?|Montant total|Facture Total|Avoir Total"
-    r"|Invoice Total|Invoice amount)\s*:?\s*" + AMOUNT,
+    r"|Invoice Total|Invoice amount|Total payable)\s*:?\s*" + AMOUNT,
     re.IGNORECASE)
 WEAK_TOTAL_RE = re.compile(r"\bTotal\s*:?\s*" + AMOUNT, re.IGNORECASE)
 NEGATIVE_AMOUNT_RE = re.compile(r"(?<![\d,.])-\s?([\d  .]*\d,\d{2})\s*€")
@@ -230,7 +244,7 @@ class AmazonBrowser(chrome.SiteBrowser):
             if (r.url.includes('/ap/signin')) return null;
             const d = new DOMParser().parseFromString(await r.text(), 'text/html');
             return [...d.querySelectorAll('a')].map(a => a.getAttribute('href'))
-                .filter(h => h && h.includes('/documents/download/'));
+                .filter(h => h && (h.includes('/documents/download/') || h.includes('/generated_invoices')));
         }""", order_id)
         if links is None:
             raise AmazonLoginRequired()
@@ -244,19 +258,38 @@ class AmazonBrowser(chrome.SiteBrowser):
         self._page.goto(HISTORY_URL.format(year=year, start=start_index), wait_until="domcontentloaded")
         if "/ap/" in self._page.url:
             raise AmazonLoginRequired()
+        if "/your-orders" not in urlparse(self._page.url).path:     # captcha, erreur : jamais pris pour une liste vide
+            raise IOError(f"historique des commandes non affiché ({urlparse(self._page.url).path})")
         try:
-            self._page.wait_for_selector(CARD_SELECTOR, timeout=15000)
-        except Exception:       # page sans commande : fin de l'année
+            self._page.wait_for_selector(HISTORY_CONTAINER, timeout=15000)
+        except Exception:
+            raise IOError("historique des commandes non affiché (délai dépassé)")
+        try:
+            self._page.wait_for_selector(CARD_SELECTOR, timeout=5000)
+        except Exception:
+            pass
+        texts = self._page.evaluate("(sel) => [...document.querySelectorAll(sel)].map(e => e.innerText)", CARD_SELECTOR)
+        if texts:
+            return texts
+        # Liste vide : seulement si le compteur « N commandes passées » dit qu'on a dépassé la dernière commande.
+        count = HISTORY_COUNT_RE.search(self._page.evaluate("(sel) => document.querySelector(sel).innerText",
+                                                            HISTORY_CONTAINER) or "")
+        if count and start_index >= int(count.group(1)):
             return []
-        return self._page.evaluate("(sel) => [...document.querySelectorAll(sel)].map(e => e.innerText)", CARD_SELECTOR)
+        raise IOError("historique des commandes illisible (aucune commande affichée)")
 
-    def download(self, url, dest):
-        response = self.context.request.get(url, timeout=60000)
-        body = response.body()
-        if not response.ok or not body.startswith(b"%PDF"):
-            raise IOError(f"téléchargement refusé ({response.status})")
-        with open(dest, "wb") as handle:
-            handle.write(body)
+    def download(self, url, dest, attempts=3, pause=3.0):
+        """Télécharge un PDF ; Amazon répond parfois 503 quand les demandes s'enchaînent : on réessaie."""
+        for attempt in range(attempts):
+            response = self.context.request.get(url, timeout=60000)
+            body = response.body()
+            if response.ok and body.startswith(b"%PDF"):
+                with open(dest, "wb") as handle:
+                    handle.write(body)
+                return
+            if response.status not in (429, 500, 502, 503, 504) or attempt == attempts - 1:
+                raise IOError(f"téléchargement refusé ({response.status})")
+            time.sleep(pause * (attempt + 1))
 
 
 _browser = None
@@ -286,6 +319,7 @@ CARD_ORDER_RE = re.compile(r"N°\s*DE COMMANDE\s+(" + ORDER_RE + ")", re.IGNOREC
 HISTORY_BEFORE, HISTORY_AFTER = 30, 2       # jours avant / après le débit
 HISTORY_PAGE = 10
 HISTORY_MAX_PAGES = 60
+HISTORY_COUNT_RE = re.compile(r"(\d+)\s+commandes?\s+pass[ée]es?", re.IGNORECASE)
 
 
 def parse_order_card(text):
@@ -319,6 +353,8 @@ def collect_history(fetch_page, date_from, date_to):
             found += [o for o in orders if date_from <= o["date"] <= date_to]
             if orders and min(o["date"] for o in orders) < date_from:
                 break
+        else:
+            raise IOError(f"historique {year} trop long ({HISTORY_MAX_PAGES} pages lues)")
     return found
 
 
@@ -334,7 +370,7 @@ def _parts_detail(parts, total, amount, refund):
 
 
 MAX_UNITS = 16          # au-delà : règle par référence de paiement (spec 012, « Ce qu'on ne fait pas »)
-SEARCH_LIMIT = 20000    # garde-fou de la recherche de répartitions
+SEARCH_LIMIT = 200000   # garde-fou de la recherche de répartitions ; au-delà : règle par référence
 
 
 class Unit:
@@ -462,7 +498,8 @@ def plan_order(transactions, units):
             subsets = _subsets(units, _cents(transaction), budget)
             candidates[transaction["id"]] = max((_agreement(s, refs[transaction["id"]]) for s in subsets), default=0)
         plan, taken = {}, set()
-        for transaction in sorted(transactions, key=lambda t: -candidates[t["id"]]):
+        # Les débits déjà justifiés (ou d'une autre période) passent en premier : ils gardent leurs factures.
+        for transaction in sorted(transactions, key=lambda t: (not t.get("_consumer"), -candidates[t["id"]])):
             free = [u for u in units if id(u) not in taken]
             subsets = _subsets(free, _cents(transaction), budget)
             if len(subsets) > 1:
@@ -476,8 +513,8 @@ def plan_order(transactions, units):
             else:
                 plan[transaction["id"]] = ("ambiguous", None)
         return plan
-    except _TooMany:
-        return {t["id"]: ("ambiguous", None) for t in transactions}
+    except _TooMany:    # trop de combinaisons : règle par référence de paiement (spec 005)
+        return {t["id"]: ("none", None) for t in transactions}
 
 
 def _ok(order, units):
@@ -712,13 +749,25 @@ class AmazonStep(sources.Step):
         return split_by_period(transactions, self.year, self.month)
 
     def _siblings(self, transaction):
-        """Transactions de la période encore à justifier, de la même commande (spec 012, F-F1)."""
+        """
+        Débits (ou remboursements) de la même commande pour la répartition (spec 012, F-F1) : ceux de la période
+        encore à justifier, plus les autres connus de Qonto (déjà justifiés, ou d'une autre période), marqués
+        `_consumer` : ils gardent leur part des factures mais on ne leur joint rien ici.
+        """
         parsed = parse_reference(transaction.get("reference"))
         if not parsed:
             return [transaction]
         refund = transaction.get("side") == "credit"
-        return [t for t in self.inside if t["id"] not in self._done and (t.get("side") == "credit") == refund
-                and (parse_reference(t.get("reference")) or (None,))[0] == parsed[0]] or [transaction]
+        inside = {t["id"] for t in self.inside}
+        result = []
+        for t in self.transactions:
+            if (t["id"] in self._done or (t.get("side") == "credit") != refund or not t.get("amount")
+                    or (parse_reference(t.get("reference")) or (None,))[0] != parsed[0]):
+                continue
+            result.append(t if t["id"] in inside or t["id"] == transaction["id"] else dict(t, _consumer=True))
+        if not any(t["id"] == transaction["id"] for t in result):
+            result.append(transaction)
+        return result
 
     def _ordered_elsewhere(self):
         """Commandes déjà rapprochées par une référence Qonto, dans l'exécution."""
@@ -755,7 +804,9 @@ class AmazonStep(sources.Step):
     def find(self, transaction, refresh=False):
         parsed = parse_reference(transaction.get("reference"))
         if not parsed:
-            return self._find_without_reference(transaction, refresh)
+            if history_candidate(transaction):
+                return self._find_without_reference(transaction, refresh)
+            return {"kind": "unknown", "order": None}
         if refresh:
             self.invoices(parsed[0], refresh=True)
         try:
