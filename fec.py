@@ -33,6 +33,7 @@ SALES_ACCOUNT, SALES_VAT_ACCOUNT = "70600000", "44571200"
 SURE_SHARE = 0.9                       # un compte est sûr s'il pèse au moins 90 % des imputations passées du tiers
 MATCH_DAYS = 7
 CODE_MAX = 13
+PIECE_MIN = 11                         # longueur de « BQ-AAMM-NNN » : plancher de la longueur de PieceRef apprise
 SUFFIX_VERIF, SUFFIX_NEW = " (à vérifier)", " (nouveau compte)"
 FEC_COLUMNS = ["JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "CompteNum", "CompteLib", "CompAuxNum",
                "CompAuxLib", "PieceRef", "PieceDate", "EcritureLib", "Debit", "Credit", "EcritureLet", "DateLet",
@@ -109,7 +110,7 @@ def _label_key(label, stop):
     return " ".join(_significant(label, stop))
 
 
-def build_code(kind, name, existing):
+def build_code(kind, name, existing, limit=CODE_MAX):
     """
     Code d'un tiers nouveau. `kind` : « f » fournisseur, « v » client personne (nom de famille), « o » client
     organisme. `existing` : [(code, libellé)] des comptes connus (FEC + codes déjà créés pendant cette génération).
@@ -120,13 +121,13 @@ def build_code(kind, name, existing):
     if not n:
         return {"code": None, "state": "red", "steps": []}
     if kind == "v":
-        return {"code": "C" + n.replace(" ", "")[:6], "state": "new", "steps": []}
+        return {"code": ("C" + n.replace(" ", "")[:6])[:limit], "state": "new", "steps": []}
     stop = STOP_ORG if kind == "o" else STOP
     words = _significant(n, stop)
     if not words:
         return {"code": None, "state": "red", "steps": []}
     prefix = "C" if kind == "o" else "F"
-    code = (prefix + words[0])[:CODE_MAX]
+    code = (prefix + words[0])[:limit]
     key = " ".join(words)
     pool = [(c, l) for c, l in existing if c.startswith(prefix)]
     for c, label in pool:
@@ -136,7 +137,7 @@ def build_code(kind, name, existing):
     if any(c == code for c, _ in pool):
         k = 2
         while True:
-            candidate = code[:CODE_MAX - len(str(k))] + str(k)
+            candidate = code[:limit - len(str(k))] + str(k)
             if not any(c == candidate for c, _ in pool):
                 return {"code": candidate, "state": "new", "steps": []}
             k += 1
@@ -152,7 +153,10 @@ def upper_name(name):
 # --- Lecture des FEC du cabinet ---------------------------------------------------------------------------------------
 
 def cents_from_text(text):
-    text = str(text or "").replace(" ", "").replace(" ", "").replace(",", ".")
+    text = str(text or "").replace(" ", "").replace(" ", "")
+    if "," in text and "." in text:                       # « 1.234,56 » ou « 1,234.56 » : le dernier signe est la décimale
+        text = text.replace(".", "").replace(",", ".") if text.rfind(",") > text.rfind(".") else text.replace(",", "")
+    text = text.replace(",", ".")
     if not text:
         return 0
     return int((decimal.Decimal(text) * 100).to_integral_value(rounding=decimal.ROUND_HALF_UP))
@@ -196,10 +200,154 @@ def parse_fec(data):
 
 
 def _fec_date(text):
-    try:
-        return datetime.datetime.strptime(str(text).strip()[:8], "%Y%m%d").date()
-    except ValueError:
-        return None
+    """Date d'un FEC du cabinet : AAAAMMJJ, ou la forme d'un autre export (JJ/MM/AAAA, AAAA-MM-JJ, JJ-MM-AAAA)."""
+    text = str(text).strip()
+    if re.fullmatch(r"\d{8}", text) or not text:
+        formats = ("%Y%m%d", "%d%m%Y")
+    else:
+        formats = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
+    for form in formats:
+        try:
+            return datetime.datetime.strptime(text, form).date()
+        except ValueError:
+            continue
+    return None
+
+
+# --- Dialecte du cabinet : la forme exacte de ses FEC (exports d'ACD), reprise pour le FEC du mois -------------------------
+
+NORMATIVE = {name.lower(): name for name in FEC_COLUMNS}
+_DATE_PATTERNS = [(re.compile(r"^\d{4}-\d{2}-\d{2}$"), "%Y-%m-%d"), (re.compile(r"^\d{2}/\d{2}/\d{4}$"), "%d/%m/%Y"),
+                  (re.compile(r"^\d{2}-\d{2}-\d{4}$"), "%d-%m-%Y"), (re.compile(r"^\d{2}\.\d{2}\.\d{4}$"), "%d.%m.%Y")]
+AMOUNT_ZEROS = ("", "0", "0,00", "0.00", "0,0", "0.0")
+
+
+def sanitize_piece(raw, limit=None):
+    """PieceRef : lettres, chiffres et tirets seulement (ACD rattache le PDF par ce nom), sans accent."""
+    text = unicodedata.normalize("NFKD", str(raw or ""))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"[^A-Za-z0-9-]+", "-", text)
+    text = re.sub(r"-{2,}", "-", text).strip("-")
+    return text[:limit].strip("-") if limit else text
+
+
+class Dialect:
+    """Forme d'un FEC : en-tête, séparateur, encodage, fins de ligne, dates, montants, comptes, codes, pièces.
+    Les valeurs par défaut sont celles du FEC produit avant l'apprentissage (aucun FEC du cabinet)."""
+
+    def __init__(self, **values):
+        self.header = list(FEC_COLUMNS)
+        self.sep = "\t"
+        self.encoding = "latin-1"
+        self.newline = "\r\n"
+        self.final_newline = True
+        self.date_format = "%Y%m%d"
+        self.decimal = ","
+        self.zero = "0,00"
+        self.account_length = 8
+        self.tier_length = None
+        self.aux_max = CODE_MAX
+        self.piece_max = None
+        self.learned = False
+        for key, value in values.items():
+            setattr(self, key, value)
+
+    def date(self, value):
+        return value.strftime(self.date_format)
+
+    def parse_date(self, text):
+        """Date écrite exactement dans la forme du dialecte, sinon None."""
+        try:
+            parsed = datetime.datetime.strptime(str(text), self.date_format).date()
+        except ValueError:
+            return None
+        return parsed if self.date(parsed) == str(text) else None
+
+    def amount(self, cents):
+        if cents < 0:
+            raise FecError(f"montant négatif refusé dans le FEC ({cents} centimes)")
+        if cents == 0:
+            return self.zero
+        return f"{cents // 100}{self.decimal}{cents % 100:02d}"
+
+    def amount_pattern(self):
+        return re.compile(r"^\d+" + re.escape(self.decimal) + r"\d{2}$")
+
+    def fit_account(self, account, auxiliary=False):
+        """Longueur des comptes du cabinet : complète par des zéros, ou coupe des zéros de queue ; sinon inchangé."""
+        length = self.tier_length if auxiliary else self.account_length
+        if not length or not account.isdigit() or len(account) == length:
+            return account
+        if len(account) < length:
+            return account.ljust(length, "0")
+        return account[:length] if not account[length:].strip("0") else account
+
+    def summary(self):
+        return {"sep": "tab" if self.sep == "\t" else self.sep, "encoding": self.encoding,
+                "newline": {"\r\n": "CRLF", "\n": "LF", "\r": "CR"}.get(self.newline, self.newline),
+                "dates": self.date_format, "decimal": self.decimal, "zero": self.zero,
+                "account_length": self.account_length, "tier_length": self.tier_length, "aux_max": self.aux_max,
+                "piece_max": self.piece_max}
+
+
+def _most_common(values, default=None):
+    counts = {}
+    for value in values:
+        counts[value] = counts.get(value, 0) + 1
+    return max(counts, key=lambda v: (counts[v], str(v))) if counts else default
+
+
+def detect_dialect(data):
+    """Dialecte d'un FEC (octets). Ce qui ne se lit pas garde la valeur par défaut."""
+    dialect = Dialect(learned=True)
+    if data.startswith(b"\xef\xbb\xbf"):
+        dialect.encoding = "utf-8-sig"
+    else:
+        try:
+            data.decode("utf-8")
+            if any(b > 127 for b in data):
+                dialect.encoding = "utf-8"
+        except UnicodeDecodeError:
+            dialect.encoding = "cp1252" if any(0x80 <= b <= 0x9F for b in data) else "latin-1"
+    text = _decode(data)
+    dialect.newline = "\r\n" if "\r\n" in text else "\n" if "\n" in text else "\r" if "\r" in text else dialect.newline
+    dialect.final_newline = text.endswith(("\n", "\r"))
+    lines = [l for l in re.split(r"\r\n|\n|\r", text) if l.strip()]
+    if not lines:
+        return Dialect()
+    head = lines[0].lstrip("﻿")
+    dialect.sep = "\t" if "\t" in head else "|" if "|" in head else ";"
+    names = [c.strip() for c in head.split(dialect.sep)]
+    dialect.header = names
+    index = {NORMATIVE[n.lower()]: i for i, n in enumerate(names) if n.lower() in NORMATIVE}
+    records = []
+    for line in lines[1:]:
+        cells = line.split(dialect.sep)
+        records.append({name: (cells[i].strip() if i < len(cells) else "") for name, i in index.items()})
+
+    def column(name):
+        return [r.get(name, "") for r in records]
+
+    formats = []
+    for cell in column("EcritureDate"):
+        if re.fullmatch(r"\d{8}", cell):
+            formats.append("%Y%m%d" if 1900 <= int(cell[:4]) <= 2200 else "%d%m%Y")
+        else:
+            formats += [f for p, f in _DATE_PATTERNS if p.match(cell)]
+    dialect.date_format = _most_common(formats, dialect.date_format)
+    amounts = column("Debit") + column("Credit")
+    decimals = [m.group(1) for c in amounts for m in [re.match(r"^\d+([.,])\d+$", c)] if m]
+    dialect.decimal = _most_common(decimals, dialect.decimal)
+    dialect.zero = _most_common([c for c in amounts if c in AMOUNT_ZEROS], dialect.zero)
+    plain = [len(r["CompteNum"]) for r in records if r.get("CompteNum", "").isdigit() and not r.get("CompAuxNum")
+             and r["CompteNum"][:1] in "567"]
+    dialect.account_length = _most_common(plain, dialect.account_length)
+    tier = [len(r["CompteNum"]) for r in records if r.get("CompteNum", "").isdigit() and r.get("CompAuxNum")]
+    dialect.tier_length = _most_common(tier, None)
+    dialect.aux_max = max([len(x) for x in column("CompAuxNum") if x] + [CODE_MAX])    # jamais sous les 13 de la règle
+    observed = max([len(p) for p in column("PieceRef")] or [0])
+    dialect.piece_max = max(observed, PIECE_MIN) if observed else None       # jamais sous nos « BQ-AAMM-NNN » (11)
+    return dialect
 
 
 class Ledger:
@@ -207,6 +355,7 @@ class Ledger:
 
     def __init__(self):
         self.files = []        # [{name, entries: [Entry]}] du plus ancien au plus récent
+        self.dialect = Dialect()   # forme du FEC le plus récent du cabinet (valeurs par défaut sans FEC)
         self.aux = {}          # code auxiliaire -> libellé (CompAuxLib)
         self.invoice_aux = {}  # n° de pièce de vente -> code client
 
@@ -247,17 +396,22 @@ def load_dir(path):
         if name.startswith(".") or name == EXPORTS_FILE or not os.path.isfile(full):
             continue
         with open(full, "rb") as handle:
-            entries = _entries(parse_fec(handle.read()))
+            raw = handle.read()
+        entries = _entries(parse_fec(raw))
         if entries:
-            loaded.append((max(e["date"] for e in entries), name, entries))
-    for _, name, entries in sorted(loaded, key=lambda item: (item[0], item[1])):
+            loaded.append((max(e["date"] for e in entries), name, entries, raw))
+    longest = 0
+    for _, name, entries, raw in sorted(loaded, key=lambda item: (item[0], item[1])):
         ledger.files.append({"name": name, "entries": entries})
+        ledger.dialect = detect_dialect(raw)           # le plus récent passe en dernier : c'est lui qui reste
+        longest = max([longest] + [len(l["aux"]) for e in entries for l in e["lines"]])
         for entry in entries:
             for line in entry["lines"]:
                 if line["aux"]:
                     ledger.aux[line["aux"]] = line["auxlib"] or ledger.aux.get(line["aux"], "")
                     if entry["journal"] == "VT" and line["compte"].startswith("411") and entry["piece"]:
                         ledger.invoice_aux[entry["piece"]] = line["aux"]
+    ledger.dialect.aux_max = max(ledger.dialect.aux_max, longest)     # un code d'un ancien FEC reste valide
     return ledger
 
 
@@ -377,6 +531,9 @@ class Planner:
         self.read = read or releve._read
         self.sales_problem = sales_problem
         self.existing = list(knowledge.existing)       # + codes créés pendant cette génération
+        self.dialect = getattr(knowledge.ledger, "dialect", None) or Dialect()
+        self.code_limit = CODE_MAX                     # 13 caractères au plus (règle du cabinet)
+        self._refs, self._ref_used = {}, {}            # pièce d'origine -> PieceRef (lettres, chiffres, tirets)
         self.created = {}                              # (type, clé de tiers) -> imputation
         self.entries, self.ops, self.problems = [], [], []
         self.attachments = {}
@@ -384,7 +541,7 @@ class Planner:
         self.failure = ""                              # erreur du planificateur : le relevé retombe sur F1, pas de FEC
         self.blocked = ""                              # mois déjà exporté : relevé imputé, mais aucun zip FEC
         self._labels = {}
-        self.pieces_pdf = {}                           # nom de PDF -> (enregistrement Qonto | octets, nom d'origine)
+        self.pieces_pdf = {}                           # nom de PDF (<PieceRef>.pdf) -> justificatifs Qonto, dans l'ordre
 
     # -- codes ----------------------------------------------------------------------------------------------------------
 
@@ -392,7 +549,7 @@ class Planner:
         key = (kind, norm(name))
         if key in self.created:
             return self.created[key]
-        result = build_code(kind, name, self.existing)
+        result = build_code(kind, name, self.existing, self.code_limit)
         if result["code"] and result["state"] == "new":
             self.existing.append((result["code"], upper_name(name)))
         self.created[key] = result
@@ -668,12 +825,13 @@ class Planner:
         self._letter_sales(sale_refs)
         for op, transaction, piece in zip(self.ops, ordered, pieces):
             records = self.attachments.get(transaction.get("id")) or []
-            for number, record in enumerate(records, start=1):
-                name = f"{piece}.pdf" if number == 1 else f"{piece}_{number}.pdf"
+            if records:                                    # un seul PDF par pièce : plusieurs justificatifs y sont fusionnés
+                name = self._ref(piece) + ".pdf"
                 op["pdfs"].append(name)
-                self.pieces_pdf[name] = ("record", record)
+                self.pieces_pdf[name] = list(records)
         for entry in self.entries:
-            entry["pdf"] = entry.get("pdf") or (entry["piece"] + ".pdf" if entry["piece"] + ".pdf" in self.pieces_pdf else "")
+            name = self._ref(entry["piece"], entry) + ".pdf"
+            entry["pdf"] = entry.get("pdf") or (name if name in self.pieces_pdf else "")
         return overlays
 
     @staticmethod
@@ -847,31 +1005,85 @@ class Planner:
 
     # -- écriture du zip --------------------------------------------------------------------------------------------------
 
+    def _ref(self, raw, entry=None):
+        """PieceRef d'une pièce : lettres, chiffres et tirets, au plus la longueur du cabinet, et unique par pièce."""
+        key = raw if raw else ("", id(entry))
+        if key in self._refs:
+            return self._refs[key]
+        limit = self.dialect.piece_max
+        base = sanitize_piece(raw, limit) or sanitize_piece(f"{(entry or {}).get('journal', 'PIECE')}-{self.year % 100:02d}"
+                                                            f"{self.month:02d}-{len(self._refs) + 1}", limit) or "PIECE"
+        ref, k = base, 2
+        while self._ref_used.get(ref.upper(), key) != key:
+            suffix = f"-{k}"
+            ref = (base[:limit - len(suffix)] if limit else base) + suffix
+            k += 1
+        self._ref_used[ref.upper()] = key
+        self._refs[key] = ref
+        return ref
+
+    def _assign_refs(self):
+        for entry in self.entries:
+            self._ref(entry["piece"], entry)
+
+    def piece_ref(self, entry):
+        return self._ref(entry["piece"], entry)
+
     def _pdfs(self):
-        """{nom: octets} des pièces jointes, converties en PDF ; avertissements pour celles qui ne le sont pas."""
+        """{<PieceRef>.pdf: octets} : un seul PDF par pièce, ses justificatifs fusionnés dans l'ordre. Un justificatif
+        illisible ou non convertible est écarté avec un avertissement (il reste dans le relevé HTML)."""
+        self._assign_refs()
         out = {}
-        for name, (kind, record) in self.pieces_pdf.items():
-            try:
-                data = self.read(record["path"])
-                pdf = to_pdf(data, record.get("name") or "")
-            except Exception as e:                            # une pièce illisible ne bloque pas le FEC
-                pdf, why = None, f"{type(e).__name__}: {e}"
-            else:
-                why = "format non pris en charge" if pdf is None else ""
-            if pdf is None:
-                self.problems.append(f"justificatif « {record.get('name')} » non converti en PDF ({why}) : absent du zip FEC")
-            else:
-                out[name] = pdf
+        for name, records in self.pieces_pdf.items():
+            good = []
+            for record in records:
+                try:
+                    pdf = to_pdf(self.read(record["path"]), record.get("name") or "")
+                except FecError:
+                    raise
+                except Exception as e:                        # une pièce illisible ne bloque pas le FEC
+                    pdf, why = None, f"{type(e).__name__}: {e}"
+                else:
+                    why = "format non pris en charge" if pdf is None else ""
+                if pdf is not None:
+                    why = pdf_problem(pdf)
+                    if why:
+                        pdf = None
+                if pdf is None:
+                    self.problems.append(f"justificatif « {record.get('name')} » non converti en PDF ({why}) : absent du zip FEC")
+                else:
+                    good.append(pdf)
+            if len(good) > 1:
+                try:
+                    good = [merge_pdfs(good)]
+                except FecError:
+                    raise
+                except Exception as e:
+                    self.problems.append(f"justificatifs de {name} non fusionnés ({type(e).__name__}: {e}) : absents du zip FEC")
+                    good = []
+            if good:
+                out[name] = good[0]
         for entry in self.entries:
             raw = entry.get("pdf_bytes")
             if raw:
-                name = re.sub(r"[^A-Za-z0-9._-]+", "_", entry["piece"]) + ".pdf"
-                out[name] = raw
-                entry["pdf"] = name
+                name = self.piece_ref(entry) + ".pdf"
+                why = pdf_problem(raw)
+                if why:
+                    entry["pdf"] = ""
+                    self.problems.append(f"PDF de la pièce {entry['piece']} illisible ({why}) : absent du zip FEC")
+                else:
+                    out[name] = raw
+                    entry["pdf"] = name
+        for entry in self.entries:                     # un justificatif écarté ne laisse pas de lien vers un PDF absent
+            if entry.get("pdf") and entry["pdf"] not in out:
+                entry["pdf"] = ""
         return out
 
     def rows(self):
-        """Lignes du FEC, dans l'ordre : date, journal (VT, AC, BQ), pièce."""
+        """Lignes du FEC (dans l'ordre normatif des colonnes), triées par date, journal (VT, AC, BQ), pièce.
+        EcritureNum continu dans chaque journal, valeurs écrites dans la forme du cabinet."""
+        self._assign_refs()
+        d = self.dialect
         ordered = sorted(self.entries, key=lambda e: (e["date"], JOURNAL_RANK[e["journal"]], e["piece"]))
         rows = []
         letter_dates = {}
@@ -879,51 +1091,87 @@ class Planner:
             for line in entry["lines"]:
                 if line.get("let"):
                     letter_dates[line["let"]] = max(letter_dates.get(line["let"], entry["date"]), entry["date"])
-        for number, entry in enumerate(ordered, start=1):
+        numbers = {}
+        for entry in ordered:
             self._check_balanced(entry)
-            date = entry["date"].strftime("%Y%m%d")
-            piece = entry["piece"]
+            numbers[entry["journal"]] = number = numbers.get(entry["journal"], 0) + 1
+            date = d.date(entry["date"])
+            piece = self.piece_ref(entry)
             for line in sorted(entry["lines"], key=lambda l: l["credit"] > 0):
                 letter = line.get("let") or ""
-                rows.append([entry["journal"], JOURNALS[entry["journal"]], str(number), date, line["compte"],
-                             line["complib"] or _tiers_lib(line["compte"]) or "", line["aux"], line["auxlib"], piece, date,
-                             entry["lib"], fec_amount(line["debit"]), fec_amount(line["credit"]), letter,
-                             letter_dates[letter].strftime("%Y%m%d") if letter else "", date, "", ""])
+                compte = d.fit_account(line["compte"], bool(line["aux"]))
+                label = line["complib"] or _tiers_lib(line["compte"]) or self._account_label(line["compte"]) \
+                    or f"Compte {line['compte']}"
+                rows.append([entry["journal"], JOURNALS[entry["journal"]], str(number), date, compte, label,
+                             line["aux"], line["auxlib"], piece, date, entry["lib"], d.amount(line["debit"]),
+                             d.amount(line["credit"]), letter, d.date(letter_dates[letter]) if letter else "", date, "", ""])
         return rows
 
     def fec_bytes(self):
-        text = "\r\n".join("\t".join(_clean(c) for c in row) for row in [FEC_COLUMNS] + self.rows()) + "\r\n"
-        return text.encode("latin-1", "replace")
+        d = self.dialect
+        position = {name: i for i, name in enumerate(FEC_COLUMNS)}
+        columns = [position.get(NORMATIVE.get(name.lower())) for name in d.header]
+        table = [list(d.header)] + [[row[c] if c is not None else "" for c in columns] for row in self.rows()]
+        text = d.newline.join(d.sep.join(_clean(c, d.encoding, d.sep) for c in row) for row in table)
+        text += d.newline if d.final_newline else ""
+        try:
+            return text.encode(d.encoding)
+        except UnicodeEncodeError as e:
+            raise FecError(f"FEC non transcriptible en {d.encoding} : {e.reason}")
 
-    def write(self, directory, siren, today=None):
-        """Écrit `<SIREN>FEC<AAAAMMJJ>.zip` dans `directory`. Renvoie le chemin."""
+    def check(self, data=None):
+        """Contrôle de conformité du FEC du mois (A47 A-1) : lève FecError, avec la ligne fautive, au moindre écart."""
+        data = data if data is not None else self.fec_bytes()
+        anomalies = validate_fec(data, self.dialect, self.year, self.month)
+        if anomalies:
+            shown = " ; ".join(f"ligne {n} : {m}" if n else m for n, m in anomalies[:5])
+            more = f" (+ {len(anomalies) - 5} autre(s))" if len(anomalies) > 5 else ""
+            raise FecError(f"contrôle de conformité du FEC, {len(anomalies)} anomalie(s) : {shown}{more}")
+        return data
+
+    def stem(self, siren):
         siren = re.sub(r"\D", "", str(siren or ""))
         if len(siren) != 9:
             raise FecError("SIREN absent ou invalide dans la configuration (9 chiffres attendus)")
         last = (datetime.date(self.year, self.month, 28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
-        stem = f"{siren}FEC{last.strftime('%Y%m%d')}"
+        return f"{siren}FEC{last.strftime('%Y%m%d')}"
+
+    def write(self, directory, siren, today=None):
+        """Écrit `<SIREN>FEC<AAAAMMJJ>.zip` dans `directory`, après le contrôle de conformité : une anomalie lève
+        FecError et rien n'est écrit. Le zip est écrit sous un nom temporaire puis renommé. Renvoie le chemin."""
+        stem = self.stem(siren)
+        data = self.check()
         pdfs = self._pdfs()
-        data = self.fec_bytes()
+        refs = {self.piece_ref(e) for e in self.entries}
+        stray = sorted(name for name in pdfs if name[:-4] not in refs)
+        if stray:
+            raise FecError(f"PDF sans pièce dans le FEC : {', '.join(stray)}")
         path = os.path.join(directory, stem + ".zip")
         os.makedirs(directory, exist_ok=True)
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(stem + ".txt", data)
-            for name, content in pdfs.items():
-                archive.writestr(name, content)
+        temporary = path + f".{os.getpid()}.part"
+        try:
+            with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(stem + ".txt", data)
+                for name, content in pdfs.items():
+                    archive.writestr(name, content)
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.remove(temporary)
         return path
 
 
 LATIN1_FALLBACK = {"œ": "oe", "Œ": "OE", "’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", "€": "EUR",
-                   "\u202f": " ", "\u2009": " "}
+                   " ": " ", " ": " "}
 
 
-def _clean(cell):
-    """Une cellule du FEC : jamais de tabulation ni de saut de ligne, et uniquement des caractères latin-1."""
-    text = re.sub(r"[\t\r\n]+", " ", str(cell))
+def _clean(cell, encoding="latin-1", separator="\t"):
+    """Une cellule du FEC : jamais de séparateur ni de saut de ligne, et uniquement des caractères de l'encodage."""
+    text = re.sub(r"[\t\r\n]+", " ", str(cell)).replace(separator, " ")
     out = []
     for char in text:
         try:
-            char.encode("latin-1")
+            char.encode(encoding)
             out.append(char)
         except UnicodeEncodeError:
             plain = LATIN1_FALLBACK.get(char) or "".join(
@@ -936,6 +1184,150 @@ def fec_amount(cents):
     if cents < 0:
         raise FecError(f"montant négatif refusé dans le FEC ({cents} centimes)")
     return f"{cents // 100},{cents % 100:02d}"
+
+
+# --- Contrôle de conformité (article A47 A-1 du LPF, règles de Test Compta Démat) ---------------------------------------
+
+REQUIRED = ("JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "CompteNum", "CompteLib", "PieceRef", "PieceDate",
+            "EcritureLib", "ValidDate")
+PIECE_PATTERN = re.compile(r"^[A-Za-z0-9-]+$")
+AUX_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
+
+
+def validate_fec(data, dialect, year=None, month=None):
+    """Anomalies d'un FEC (octets), au format du dialecte : liste de (n° de ligne, message), vide si conforme."""
+    problems = []
+
+    def bad(line_no, message, rec=None):
+        where = f" [{rec.get('JournalCode', '')} {rec.get('PieceRef', '')} « {rec.get('EcritureLib', '')[:30]} »]" if rec else ""
+        problems.append((line_no, message + where))
+
+    try:
+        text = data.decode(dialect.encoding)
+    except UnicodeDecodeError as e:
+        return [(0, f"fichier non transcriptible en {dialect.encoding} (octet {e.start})")]
+    newline = dialect.newline
+    if dialect.final_newline:
+        if not text.endswith(newline):
+            bad(0, "le fichier doit finir par un saut de ligne")
+        else:
+            text = text[:-len(newline)]
+    lines = text.split(newline)
+    for number, line in enumerate(lines, start=1):
+        if "\r" in line or "\n" in line:
+            bad(number, "fin de ligne parasite")
+        if not line.strip():
+            bad(number, "ligne vide")
+    if problems:
+        return problems
+    names = lines[0].split(dialect.sep)
+    canonical = [NORMATIVE.get(n.lower()) for n in names]
+    if len(names) != 18 or sorted(c or "" for c in canonical) != sorted(FEC_COLUMNS):
+        bad(1, f"l'en-tête doit porter les 18 colonnes du FEC ({len(names)} lues)")
+        return problems
+    if names != dialect.header:
+        bad(1, "en-tête différent de celui des FEC du cabinet")
+    amount_pattern = dialect.amount_pattern()
+    entries, sequence, current = {}, {}, {}
+    for number, line in enumerate(lines[1:], start=2):
+        cells = line.split(dialect.sep)
+        if len(cells) != 18:
+            bad(number, f"{len(cells)} colonnes au lieu de 18")
+            continue
+        rec = dict(zip(canonical, cells))
+        for name in REQUIRED:
+            if not rec[name].strip():
+                bad(number, f"{name} vide", rec)
+        dates = {}
+        for name in ("EcritureDate", "PieceDate", "ValidDate", "DateLet"):
+            if rec[name]:
+                dates[name] = dialect.parse_date(rec[name])
+                if dates[name] is None:
+                    bad(number, f"{name} « {rec[name]} » n'est pas une date valide ({dialect.date_format})", rec)
+        written = dates.get("EcritureDate")
+        if written and year and month and (written.year, written.month) != (year, month):
+            bad(number, f"EcritureDate {rec['EcritureDate']} hors du mois {year:04d}-{month:02d}", rec)
+        if rec["CompteNum"] and not rec["CompteNum"].isdigit():
+            bad(number, f"CompteNum « {rec['CompteNum']} » non numérique", rec)
+        if bool(rec["CompAuxNum"]) != bool(rec["CompAuxLib"]):
+            bad(number, "CompAuxNum et CompAuxLib vont ensemble", rec)
+        if rec["CompAuxNum"] and (not AUX_PATTERN.match(rec["CompAuxNum"]) or len(rec["CompAuxNum"]) > dialect.aux_max):
+            bad(number, f"CompAuxNum « {rec['CompAuxNum']} » : lettres et chiffres, {dialect.aux_max} caractères au plus", rec)
+        if bool(rec["EcritureLet"]) != bool(rec["DateLet"]):
+            bad(number, "EcritureLet et DateLet vont ensemble", rec)
+        if rec["Montantdevise"] or rec["Idevise"]:
+            bad(number, "Montantdevise et Idevise doivent être vides", rec)
+        if rec["PieceRef"] and (not PIECE_PATTERN.match(rec["PieceRef"]) or (dialect.piece_max and len(rec["PieceRef"]) > dialect.piece_max)):
+            bad(number, f"PieceRef « {rec['PieceRef']} » : lettres, chiffres et tirets"
+                        + (f", {dialect.piece_max} caractères au plus" if dialect.piece_max else ""), rec)
+        cents = []
+        for name in ("Debit", "Credit"):
+            cell = rec[name]
+            if cell == dialect.zero:
+                cents.append(0)
+            elif amount_pattern.match(cell):
+                cents.append(int(cell.replace(dialect.decimal, "")))
+            else:
+                cents.append(None)
+                bad(number, f"{name} « {cell} » : montant positif à deux décimales ({dialect.decimal}) attendu", rec)
+        if None not in cents and bool(cents[0]) == bool(cents[1]):
+            bad(number, "une ligne porte un débit ou un crédit, jamais les deux ni aucun", rec)
+        journal, num = rec["JournalCode"], rec["EcritureNum"]
+        if not num.isdigit():
+            bad(number, f"EcritureNum « {num} » non numérique", rec)
+            continue
+        if current.get(journal) != num:
+            expected = sequence.get(journal, 0) + 1
+            if int(num) != expected:
+                bad(number, f"EcritureNum {num} : {expected} attendu (numéros continus dans le journal {journal})", rec)
+            sequence[journal] = int(num)
+            current[journal] = num
+        entry = entries.setdefault((journal, num), {"line": number, "debit": 0, "credit": 0, "date": rec["EcritureDate"], "rec": rec})
+        if entry["date"] != rec["EcritureDate"]:
+            bad(number, "les lignes d'une écriture portent la même EcritureDate", rec)
+        entry["debit"] += cents[0] or 0
+        entry["credit"] += cents[1] or 0
+    for (journal, num), entry in entries.items():
+        if entry["debit"] != entry["credit"]:
+            bad(entry["line"], f"écriture {journal} n° {num} déséquilibrée (débit {entry['debit'] / 100:.2f}, "
+                               f"crédit {entry['credit'] / 100:.2f})", entry["rec"])
+    return sorted(problems, key=lambda p: p[0])
+
+
+# --- PDF : lecture et fusion (pypdf) ------------------------------------------------------------------------------------------
+
+def _pypdf():
+    try:
+        import pypdf
+    except ImportError:
+        raise FecError("pypdf n'est pas installé : pip install pypdf (nécessaire pour contrôler et fusionner les PDF)")
+    return pypdf
+
+
+def pdf_problem(data):
+    """Raison pour laquelle un PDF ne s'ouvre pas, ou « » s'il se lit et a au moins une page."""
+    pypdf = _pypdf()
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            return "PDF protégé par un mot de passe"
+        if len(reader.pages) < 1:
+            return "PDF sans page"
+    except Exception as e:
+        return f"{type(e).__name__}: {str(e)[:80]}"
+    return ""
+
+
+def merge_pdfs(documents):
+    """Un seul PDF avec les pages de chaque document, dans l'ordre."""
+    pypdf = _pypdf()
+    writer = pypdf.PdfWriter()
+    for document in documents:
+        for page in pypdf.PdfReader(io.BytesIO(document)).pages:
+            writer.add_page(page)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def _fec_iso(text):

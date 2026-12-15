@@ -211,9 +211,20 @@ def test_adn_dev_paid_invoice_is_sure_when_the_fec_knows_the_invoice(tmp_path):
 # Écritures, équilibre, lettrage, format du FEC
 # ---------------------------------------------------------------------------------------------------------------------
 
-def attachments_for(tmp_path, txid, data=b"%PDF-1.4\n%%EOF\n", name="facture.pdf"):
+def valid_pdf(pages=1, width=200):
+    """Un vrai PDF (pages blanches) : le FEC contrôle que chaque PDF s'ouvre."""
+    pypdf = pytest.importorskip("pypdf")
+    writer = pypdf.PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=width, height=300)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def attachments_for(tmp_path, txid, data=None, name="facture.pdf"):
     path = tmp_path / f"{txid}_{name}"
-    path.write_bytes(data)
+    path.write_bytes(data or valid_pdf())
     return {txid: [{"path": str(path), "name": name, "sha256": "x"}]}
 
 
