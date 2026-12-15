@@ -117,8 +117,6 @@ class Qonto:
         return downloaded, ""
 
     def receiveTransactionAttachment(self):
-        organisationUrl = Qonto.baseUrl + f'organizations/{extInfoAccess.getOrganisation(Qonto.society)}'
-        
         transactions = self.getTransaction()
 
         print("List of transactions:")
