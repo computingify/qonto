@@ -203,7 +203,7 @@ def test_reimbursement_name_matches_word_by_word_in_any_order(tmp_path):
 
 def test_salary_transfer_is_not_a_reimbursement_and_can_be_sure(tmp_path):
     planner = reimbursement_planner(tmp_path)
-    salary = planner.impute(transfer(5, "CAMILLE DUPOND BANQUE X", reference="Salaire dirigeant"), -1200)
+    salary = planner.impute(transfer(5, "Camille Dupond", reference="Salaire dirigeant"), -1200)
     assert salary["state"] == "sure" and salary["lines"][0]["aux"] == "FCAMILLE"
     assert "Remboursement" not in salary["why"]
 
