@@ -189,6 +189,7 @@ class Revue005(unittest.TestCase):
             return True
         step = amazon.AmazonStep.__new__(amazon.AmazonStep)
         step.attach, step._attached, step._used = attach, {}, set()
+        step._used_units, step._done, step._claimed = set(), set(), set()
         found = {"kind": "ok", "files": ["1.pdf", "2.pdf"], "file": "1.pdf"}
         self.assertFalse(step._attach({"id": "t"}, found))
         self.assertTrue(step._attach({"id": "t"}, found))

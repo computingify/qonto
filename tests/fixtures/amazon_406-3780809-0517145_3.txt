@@ -1,0 +1,56 @@
+Facture
+Payé
+Référence de paiement KMPL15NNBFN2PYCV
+Vendu par Herzogs Commerce GmbH
+TVA ATU61171314
+SOCIETE TEST
+1 rue Exemple
+VILLE, 00000
+FR
+Date de la facture/Date de la livraison 09 décembre 2026
+Numéro de la facture AT6005U5MKZ4DU
+Total à payer 15,90 €
+Veuillez contacter le Service Client en visitant le lien suivant: www.amazon.fr/contact-us
+Adresse de facturation
+Societe Test
+1 rue Exemple
+VILLE, 00000
+FR
+Adresse de livraison
+Client Test
+1 rue Exemple
+Ville, 00000
+FR
+Vendu par
+Herzogs Commerce GmbH
+Schindlergasse 28/1
+Wien, Wien, 1180
+AT
+TVA ATU61171314
+Informations de la commande
+Date de la commande 09 décembre 2026
+Numéro de la commande 406-3780809-0517145
+Détails de la facture
+Description Qté Prix Unitaire
+HT
+Taux TVA Prix Unitaire
+TTC
+Total
+TTC
+SONOFF SNZB-01P Interrupteur sans Fil ZigBee 3.0, Liaison de Scène
+Intelligente, avec Trois Options de Contrôle-Pression Simple/Double/Longue,
+Compatible avec Alexa/Smartthings/IFTTT
+Disponibilité des pièces détachées: 5 Ans
+ASIN: B0CL9JTMWF
+1 13,25 € 20 % 15,90 € 15,90 €
+Frais d'expédition 0,00 € 0,00 € 0,00 €
+Facture Total 15,90 €
+Taux TVA Total HT TVA
+20 % 13,25 € 2,65 €
+Total 13,25 € 2,65 €
+La TVA du pays de livraison a été facturée et sera reportée sous le numéro de TVA Guichet Unique (OSS) mentionné sur cette facture
+Page 1 de 2
+Facture
+Numéro de la facture AT6005U5MKZ4DU
+La TVA du pays de livraison a été facturée et sera reportée sous le numéro de TVA Guichet Unique (OSS) mentionné sur cette facture
+Page 2 de 2
