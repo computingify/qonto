@@ -206,9 +206,22 @@ GuestFlow, pour automatiser au maximum.
   3. **Tiers déjà imputé** dans les FEC (clé : tiers Qonto nettoyé et sens de
      l'opération) : le dernier compte utilisé, avec les autres comptes vus et
      leur nombre quand il y en a plusieurs.
-  4. **Remboursement à Adrien** (tiers configurés : « Compte joint Jouve »,
-     « Adrien Jouve »…) : toujours « à vérifier ». Le vrai fournisseur est sur la
-     facture jointe, pas dans Qonto.
+  4. **Remboursement à Adrien** : toujours « à vérifier » (le vrai fournisseur
+     est sur la facture jointe, pas dans Qonto), à condition que **les trois**
+     conditions soient réunies :
+     - le nom du tiers contient **tous les mots** d'un nom configuré, **un par un
+       et dans n'importe quel ordre** : une seule entrée « Adrien Jouve » couvre
+       tous ses comptes et le compte joint (« JOUVE ADRIEN », « ADRIEN JOUVE
+       BANQUE POSTALE », « MONSIEUR JOUVE ADRIEN OU MADEMOISELLE… »), mais pas
+       « Jouve Frères SARL » ;
+     - l'opération porte un **justificatif** (joint dans Qonto ou déposé dans
+       l'application) ;
+     - sa **référence ne contient pas « salaire »** (sans tenir compte des
+       accents ni de la casse).
+     Un virement de salaire (pas de justificatif, ou référence « Salaire
+     dirigeant ») ne remplit pas ces conditions : il suit le chemin normal, étapes
+     3 et 5 (compte appris dans les FEC du cabinet, donc « sûr » si l'historique
+     est constant). La catégorie Qonto n'est pas utilisée, elle n'est pas fiable.
   5. **Tiers nouveau** : `401 F<CODE>` (débit) ou `411 C<CODE>` (crédit),
      code construit avec la logique du cabinet, « (nouveau compte) ». Avant de
      créer un code, on cherche le tiers parmi les comptes existants par son

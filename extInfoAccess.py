@@ -39,7 +39,11 @@ def getSiren(society):
     return ""
 
 def getReimbursementNames():
-    """Tiers qui sont des remboursements à Adrien (clé fec.reimbursement-names), liste vide si absente."""
+    """
+    Noms des tiers qui peuvent être des remboursements à l'exploitant (clé fec.reimbursement-names), liste vide si absente.
+    Comparés mot par mot, ordre indifférent : « Prénom Nom » couvre tous ses comptes. Ce n'est un remboursement que si
+    l'opération porte un justificatif et que sa référence ne contient pas « salaire » (voir fec.Planner._is_reimbursement).
+    """
     try:
         with open(CONFIDENTIAL_FILE, 'r') as f:
             names = json.load(f)["fec"]["reimbursement-names"]
