@@ -175,11 +175,14 @@ class Erreurs(unittest.TestCase):
         text, _ = self.cause(error=requests.ConnectionError("refusée"))
         self.assertIn("GuestFlow injoignable — ConnectionError sur guestflow.example.test : refusée", text)
 
-    def test_401_et_403(self):
-        for code in (401, 403):
-            text, _ = self.cause(response=Response(code))
-            self.assertIn("refuse la clé ou la signature", text)
-            self.assertIn(f"réponse {code}", text)
+    def test_401(self):
+        text, _ = self.cause(response=Response(401))
+        self.assertIn("refuse la clé ou la signature", text)
+        self.assertIn("réponse 401", text)
+
+    def test_403_n_existe_plus_dans_le_contrat(self):
+        text, _ = self.cause(response=Response(403))
+        self.assertIn("GuestFlow a répondu 403", text)
 
     def test_404_export_absent(self):
         text, _ = self.cause(response=Response(404))
