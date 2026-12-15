@@ -49,9 +49,11 @@ complète pour une commande :
    (toutes les factures sont alors attribuées). Départage par la référence
    de paiement comme en F-F1.
 4. **Une seule** répartition → les factures sont jointes sans question,
-   **plus le récapitulatif de la commande en PDF** (G1), et l'écart est noté
-   dans le rapport (« remise Amazon de 1,22 € absente des factures,
-   récapitulatif joint »). Plusieurs, ou aucune → décision comme aujourd'hui (F-F2),
+   **plus le récapitulatif de la commande en PDF** (G1). Récapitulatif joint :
+   l'écart est justifié dans Qonto, il n'est noté que dans le log
+   (« remise Amazon de 1,22 € absente des factures, récapitulatif joint »),
+   sans avertissement (G2). Récapitulatif non joint : avertissement au
+   rapport (« …, récapitulatif non joint »). Plusieurs, ou aucune → décision comme aujourd'hui (F-F2),
    la cause citant la remise lue sur le récapitulatif.
 
 Récapitulatif illisible (page changée) → décision comme aujourd'hui, jamais
@@ -104,3 +106,6 @@ traité comme pour les factures (connexion demandée, puis nouvel essai).
 
 - **G1** — Trace de l'écart dans Qonto (15/12/2026) : **joindre le
   récapitulatif de commande Amazon en PDF** avec les factures.
+- **G2** — Signalement de l'écart (15/12/2026) : **avertissement seulement
+  quand le récapitulatif n'a pas pu être joint** ; joint, l'écart est justifié
+  et une alerte orange sur la société n'apporterait rien.

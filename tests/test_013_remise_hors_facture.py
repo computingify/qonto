@@ -1,5 +1,7 @@
 """Spec 013 — remise Amazon absente d'une facture de vendeur. Amazon, Chrome et Qonto sont simulés."""
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -85,13 +87,14 @@ class G1CommandeReelle(unittest.TestCase):
         self.assertEqual(self.rec.reads, [C2_ORDER])
         self.assertEqual(self.rec.pdfs, [C2_ORDER])
 
-    def test_l_ecart_est_signale_au_rapport(self):
+    def test_ecart_justifie_par_le_recapitulatif_joint_sans_avertissement(self):
         step, _ = step_for(C2_TXS, {C2_ORDER: self.docs}, self.rec)
-        step.prepare()
-        self.assertEqual(len(step.report.warnings), 1)
-        message = " ".join(step.report.warnings[0])
-        self.assertIn("remise Amazon de 1,22 € absente des factures, récapitulatif joint", message)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            step.prepare()
+        self.assertEqual(step.report.warnings, [])
         self.assertEqual(step.report.errors, [])
+        self.assertIn("remise Amazon de 1,22 € absente des factures, récapitulatif joint", out.getvalue())
 
     def test_les_debits_hors_periode_gardent_leurs_factures_et_ne_recoivent_rien(self):
         txs = [dict(t, settled_at="2026-11-30T10:00:00.000Z", emitted_at="2026-11-30T09:00:00.000Z")
@@ -116,7 +119,7 @@ class G1CommandeReelle(unittest.TestCase):
         self.assertEqual(got, {f"{C2_ORDER}_4.pdf", f"{C2_ORDER}_5.pdf"})
         text = " ".join(" ".join(w) for w in step.report.warnings)
         self.assertIn("PDF du récapitulatif Amazon impossible", text)
-        self.assertNotIn("récapitulatif joint", text)
+        self.assertIn("remise Amazon de 1,22 € absente des factures, récapitulatif non joint", text)
         self.assertIn("159,72 € le", text)
 
     def test_total_du_recapitulatif_different_de_la_somme_des_debits_decision(self):
@@ -278,7 +281,7 @@ class G1Relecture(unittest.TestCase):
         self.assertEqual(step.prepare(), [])
         self.assertIn(("t159", f"{C2_ORDER}_4.pdf"), attached)
         text = " ".join(" ".join(w) for w in step.report.warnings)
-        self.assertNotIn("récapitulatif joint", text)
+        self.assertIn("remise Amazon de 1,22 € absente des factures, récapitulatif non joint", text)
 
 
 class FakeBrowser:
