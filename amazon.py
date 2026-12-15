@@ -34,6 +34,8 @@ ORDERS_URL = "https://www.amazon.fr/gp/css/order-history"
 ORDER_URL = "https://www.amazon.fr/gp/your-account/order-details?orderID={}"
 ASK_INVOICE_URL = "https://www.amazon.fr/gp/help/contact/contact.html?orderID={}"
 HISTORY_URL = "https://www.amazon.fr/your-orders/orders?timeFilter=year-{year}&startIndex={start}"
+SUMMARY_URL = "https://www.amazon.fr/gp/css/summary/print.html?orderID={}"
+SUMMARY_PATH = "/gp/css/summary/print.html"
 CARD_SELECTOR = ".order-card, .js-order-card"
 HISTORY_CONTAINER = ".your-orders-content-container"
 
@@ -123,6 +125,29 @@ def parse_invoices(text):
         end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
         result.append((match.group(1), _invoice_block_total(text[match.start():end])))
     return result
+
+
+SUMMARY_ORDER_RE = re.compile(r"Num[ée]ro de commande\s*:?\s*(" + ORDER_RE + ")", re.IGNORECASE)
+SUMMARY_TOTAL_RE = re.compile(r"Montant total TTC\s*:?\s*" + AMOUNT, re.IGNORECASE)
+SUMMARY_DISCOUNT_RE = re.compile(r"Bon de r[ée]duction\s*:?\s*" + AMOUNT, re.IGNORECASE)
+
+
+def parse_order_summary(text, order=None):
+    """
+    Spec 013, F-G2 : « Montant total TTC » (payé) et « Bon de réduction » (None s'il n'y en a pas) du récapitulatif
+    imprimable d'une commande, lus dans le texte affiché. None si la page n'est pas lisible : numéro de commande
+    (celui de `order` quand il est donné) ou « Montant total TTC » absent.
+    """
+    if not text:
+        return None
+    number = SUMMARY_ORDER_RE.search(text)
+    if not number or (order and number.group(1) != order):
+        return None
+    total = SUMMARY_TOTAL_RE.search(text)
+    if not total:
+        return None
+    discount = SUMMARY_DISCOUNT_RE.search(text)
+    return {"total": abs(_match_amount(total)), "discount": abs(_match_amount(discount)) if discount else None}
 
 
 def parse_invoice_numbers(text):
@@ -277,6 +302,36 @@ class AmazonBrowser(chrome.SiteBrowser):
         if count and start_index >= int(count.group(1)):
             return []
         raise IOError("historique des commandes illisible (aucune commande affichée)")
+
+    def _summary_page(self, order):
+        """Affiche le récapitulatif imprimable d'une commande et renvoie son texte (spec 013, F-G2)."""
+        self._page.goto(SUMMARY_URL.format(order), wait_until="domcontentloaded")
+        if "/ap/" in self._page.url:
+            raise AmazonLoginRequired()
+        if urlparse(self._page.url).path != SUMMARY_PATH:     # captcha, erreur : jamais pris pour le récapitulatif
+            raise IOError(f"récapitulatif de commande non affiché ({urlparse(self._page.url).path})")
+        return self._page.evaluate("() => document.body.innerText")
+
+    def order_summary_text(self, order):
+        return self._summary_page(order)
+
+    def order_summary_pdf(self, order, dest):
+        """PDF du récapitulatif tel qu'affiché (spec 013, F-G2) : `page.pdf` en mode sans fenêtre, sinon l'impression CDP."""
+        if parse_order_summary(self._summary_page(order), order) is None:
+            raise IOError("récapitulatif de commande illisible")
+        if self.session.headless:
+            data = self._page.pdf(print_background=True)
+        else:
+            import base64
+            client = self.context.new_cdp_session(self._page)
+            try:
+                data = base64.b64decode(client.send("Page.printToPDF", {"printBackground": True})["data"])
+            finally:
+                client.detach()
+        if not data.startswith(b"%PDF"):
+            raise IOError("PDF du récapitulatif invalide")
+        with open(dest, "wb") as handle:
+            handle.write(data)
 
     def download(self, url, dest, attempts=3, pause=3.0):
         """Télécharge un PDF ; Amazon répond parfois 503 quand les demandes s'enchaînent : on réessaie."""
@@ -460,10 +515,11 @@ def _payment_ref(transaction):
     return parsed[2] if parsed else None
 
 
-def plan_order(transactions, units):
+def plan_order(transactions, units, info=None):
     """
     Spec 012, F-F1 : répartit les factures `units` entre les `transactions` d'une commande.
     Renvoie {id: ("ok", [Unit]) | ("none", None) | ("ambiguous", None)}.
+    `info["incomplete"]` passe à True quand aucune répartition complète n'existe (spec 013, F-G1).
     """
     refs = {t["id"]: _payment_ref(t) for t in transactions}
     budget = [0]
@@ -491,6 +547,8 @@ def plan_order(transactions, units):
                                            else ("ambiguous", None))
             return plan
 
+        if info is not None:
+            info["incomplete"] = True
         # Aucune répartition complète : chaque transaction seule, sans reprendre ce qu'une autre a pris.
         # Celle dont la référence confirme un groupe passe d'abord.
         candidates = {}
@@ -517,6 +575,64 @@ def plan_order(transactions, units):
         return {t["id"]: ("none", None) for t in transactions}
 
 
+def plan_gap(transactions, units, summary, order, owners=None):
+    """
+    Spec 013, F-G1 : l'écart entre les factures et le total payé d'une commande est expliqué par le « Bon de réduction »
+    du récapitulatif. `transactions` : TOUS les débits connus de la commande ; `units` : TOUTES ses factures (même déjà
+    jointes) ; `owners` : {chemin de PDF: id du débit auquel il est joint} (une facture déjà jointe reste à son débit).
+    Renvoie {"state": "ok" | "ambiguous" | "none", "gap": G en euros ou None, "plan": {id: (factures, absorbe l'écart)}}.
+    Un seul débit reçoit des factures valant son montant + G, chaque autre son montant exact ; toutes les factures sont
+    attribuées. Plusieurs répartitions (après départage par la référence de paiement) : "ambiguous".
+    """
+    none = {"state": "none", "gap": None, "plan": {}}
+    units = [u for u in units if _type_ok(u.document, False)]
+    if not units or not summary or summary.get("total") is None or summary.get("discount") is None:
+        return none
+    if len(units) > MAX_UNITS or any(u.cents is None or u.cents <= 0 for u in units):
+        return none
+    if any(u.loose and (not u.document.orders or order not in u.document.orders) for u in units):
+        return none
+    paid = int(round(summary["total"] * 100))
+    if sum(_cents(t) for t in transactions) != paid:
+        return none
+    gap = sum(u.cents for u in units) - paid
+    if gap <= 0 or gap > int(round(summary["discount"] * 100)):
+        return none
+    refs = {t["id"]: _payment_ref(t) for t in transactions}
+    owners = owners or {}
+    budget = [0]
+    solutions = []
+    try:
+        for absorber in range(len(transactions)):
+            def assign(index, free, chosen):
+                if index == len(transactions):
+                    solutions.append((absorber, list(chosen)))
+                    return
+                transaction = transactions[index]
+                mine = [u for u in free if owners.get(u.path) in (None, transaction["id"])]
+                target = _cents(transaction) + (gap if index == absorber else 0)
+                for subset in _subsets(mine, target, budget):
+                    if any(owners.get(u.path) == transaction["id"] and u not in subset for u in free):
+                        continue
+                    taken = {id(u) for u in subset}
+                    assign(index + 1, [u for u in free if id(u) not in taken], chosen + [subset])
+            assign(0, list(units), [])
+    except _TooMany:
+        return none
+    if not solutions:
+        return {"state": "none", "gap": gap / 100, "plan": {}}
+
+    def score(solution):
+        return sum(_agreement(s, refs[t["id"]]) for s, t in zip(solution[1], transactions))
+    best = max(score(s) for s in solutions)
+    solutions = [s for s in solutions if score(s) == best]
+    if len(solutions) > 1:
+        return {"state": "ambiguous", "gap": gap / 100, "plan": {}}
+    absorber, chosen = solutions[0]
+    return {"state": "ok", "gap": gap / 100,
+            "plan": {t["id"]: (list(s), index == absorber) for index, (t, s) in enumerate(zip(transactions, chosen))}}
+
+
 def _ok(order, units):
     files = []
     for unit in units:
@@ -530,7 +646,7 @@ def _ok(order, units):
     return found
 
 
-def find_invoice(transaction, invoices_for_order, used=(), siblings=None, used_units=()):
+def find_invoice(transaction, invoices_for_order, used=(), siblings=None, used_units=(), gap_context=None):
     """
     Cherche la facture d'une transaction. Renvoie un dict :
     kind = ok | partial | none | noref | ambiguous | unknown, plus `file` (premier PDF), `files`
@@ -538,6 +654,8 @@ def find_invoice(transaction, invoices_for_order, used=(), siblings=None, used_u
     `invoices_for_order(order)` renvoie [Document ou (chemin, référence, total), ...].
     `used` : PDF déjà joints à une autre transaction (spec 005, E-F2) ; `used_units` : factures déjà jointes.
     `siblings` : les transactions de la même commande traitées dans l'exécution (spec 012, F-F1).
+    `gap_context` : (lecteur de récapitulatif, débits connus de la commande, {PDF: débit}) pour F-G1 (spec 013) ;
+    sans lui, la remise Amazon hors facture n'est jamais cherchée.
     """
     parsed = parse_reference(transaction.get("reference"))
     if not parsed:
@@ -546,11 +664,41 @@ def find_invoice(transaction, invoices_for_order, used=(), siblings=None, used_u
     documents = [as_document(d) for d in invoices_for_order(order)]
     if not documents:
         return {"kind": "none", "order": order}
-    return match_order(transaction, order, payment_ref, documents, siblings, used, used_units)
+    return match_order(transaction, order, payment_ref, documents, siblings, used, used_units, gap_context)
 
 
-def match_order(transaction, order, payment_ref, documents, siblings=None, used=(), used_units=()):
+def match_order(transaction, order, payment_ref, documents, siblings=None, used=(), used_units=(), gap_context=None):
     """Rapproche une transaction des factures de sa commande (`payment_ref` None : commande retrouvée par l'historique)."""
+    extra = {}
+    found = _match_core(transaction, order, payment_ref, documents, siblings, used, used_units, gap_context, extra)
+    if found["kind"] != "ok":
+        found.update(extra)
+    return found
+
+
+def _try_gap(transaction, order, units, gap_context, extra):
+    """Spec 013, F-G1 : renvoie un résultat « ok » enrichi (écart, récapitulatif) ou None ; note la remise lue dans `extra`."""
+    read_summary, known, owners = gap_context
+    candidates = [u for u in units if _type_ok(u.document, False)]
+    if (not known or any(u.cents is None for u in candidates)
+            or sum(u.cents for u in candidates) <= sum(_cents(t) for t in known)):
+        return None             # pas d'écart possible : inutile de lire le récapitulatif
+    summary = read_summary(order)
+    if not summary:
+        return None
+    if summary.get("discount"):
+        extra["discount"] = summary["discount"]
+    result = plan_gap(known, units, summary, order, owners)
+    if result["state"] != "ok" or transaction["id"] not in result["plan"]:
+        return None
+    chosen, absorbs = result["plan"][transaction["id"]]
+    found = _ok(order, chosen)
+    if absorbs:
+        found.update(gap=result["gap"], summary=summary)
+    return found
+
+
+def _match_core(transaction, order, payment_ref, documents, siblings, used, used_units, gap_context, extra):
     amount = abs(float(transaction["amount"]))
     refund = transaction.get("side") == "credit"
     units = order_units(documents)
@@ -564,10 +712,16 @@ def match_order(transaction, order, payment_ref, documents, siblings=None, used=
             group.append(transaction)
     taken = set()
     if len(eligible) <= MAX_UNITS:
-        plan = plan_order(group, eligible)
+        info = {}
+        plan = plan_order(group, eligible, info)
         state, chosen = plan[transaction["id"]]
         if state == "ok":
             return _ok(order, chosen)
+        if (info.get("incomplete") and gap_context and payment_ref is not None and not refund
+                and len(units) <= MAX_UNITS):
+            found = _try_gap(transaction, order, units, gap_context, extra)
+            if found:
+                return found
         taken = {id(u) for status, subset in plan.values() if status == "ok" for u in subset}
         if state == "ambiguous":
             return {"kind": "ambiguous", "order": order, "amount": amount,
@@ -670,6 +824,9 @@ def decision_item(transaction, found):
     else:
         cause = f"Référence Qonto non reconnue : « {normalize(transaction.get('reference')) or 'vide'} » ({normalize(transaction.get('label'))}). Impossible de retrouver la commande."
         choices = [decision.RETRY]
+    if found.get("discount") and kind in ("partial", "noref", "none", "ambiguous"):
+        cause += (f" Le récapitulatif de la commande indique une remise de {euros(found['discount'])}, "
+                  "mais elle ne permet pas de conclure.")
     item = {
         "id": transaction["id"],
         "source": "Amazon",
@@ -695,10 +852,14 @@ class AmazonStep(sources.Step):
     source = "Amazon"
 
     def __init__(self, society, year, month, attach, report, invoices_for_order=None,
-                 ask=decision.ask, transactions=None, order_history=None):
+                 ask=decision.ask, transactions=None, order_history=None, order_summary=None, summary_pdf=None):
         super().__init__(society, year, month, attach, report, ask=ask, transactions=transactions)
         self._invoices_for_order = invoices_for_order or self._download_invoices
         self._order_history = order_history or self._read_history      # (du, au) -> [{order, date, total}]
+        self._order_summary = order_summary or self._read_order_summary    # order -> {total, discount} | None (spec 013)
+        self._summary_pdf = summary_pdf or self._make_summary_pdf          # (order, chemin) -> écrit le PDF
+        self._summaries = {}            # récapitulatifs déjà lus : une seule lecture par commande (spec 013)
+        self._summary_files = {}        # PDF de récapitulatif déjà produits (ou None : impossible)
         self._cache = {}
         self._pages = {}                # pages de l'historique déjà lues : {(année, début): [textes]}
         self._done = set()              # transactions dont les factures sont jointes (spec 012)
@@ -721,6 +882,61 @@ class AmazonStep(sources.Step):
             amazon.download(url, path)
             invoices.append(Document.from_text(path, pdf_text(path)))
         return invoices
+
+    def _read_order_summary(self, order):
+        amazon = browser()
+        try:
+            text = amazon.order_summary_text(order)
+        except AmazonLoginRequired:
+            amazon.open()
+            text = amazon.order_summary_text(order)
+        return parse_order_summary(text, order)
+
+    def _make_summary_pdf(self, order, dest):
+        amazon = browser()
+        try:
+            amazon.order_summary_pdf(order, dest)
+        except AmazonLoginRequired:
+            amazon.open()
+            amazon.order_summary_pdf(order, dest)
+
+    def _summary(self, order):
+        """Récapitulatif de la commande, lu une seule fois ; None (et erreur au rapport) s'il est illisible."""
+        if order not in self._summaries:
+            try:
+                summary = self._order_summary(order)
+                error = None if summary else "page illisible"
+            except Exception as e:
+                summary, error = None, f"{type(e).__name__}: {e}"
+            if error:
+                self.report.error("Récapitulatif de commande Amazon illisible", f"commande {order} ({error})")
+            self._summaries[order] = summary
+        return self._summaries[order]
+
+    def _summary_file(self, order):
+        """PDF du récapitulatif (un par commande) ; None si Chrome n'a pas pu le produire."""
+        if order not in self._summary_files:
+            path = os.path.join(self._tmp, f"Amazon_{order}_recapitulatif.pdf")
+            try:
+                self._summary_pdf(order, path)
+            except Exception as e:
+                self.report.warning("PDF du récapitulatif Amazon impossible à produire",
+                                    f"commande {order} : factures jointes sans récapitulatif ({type(e).__name__}: {e})")
+                path = None
+            self._summary_files[order] = path
+        return self._summary_files[order]
+
+    def _gap_context(self, transaction, order):
+        """Spec 013, F-G1 : tous les débits connus de la commande et les PDF déjà joints à chacun."""
+        known = [t for t in self.transactions if t.get("side") != "credit" and t.get("amount")
+                 and (parse_reference(t.get("reference")) or (None,))[0] == order]
+        if not any(t["id"] == transaction["id"] for t in known):
+            known.append(transaction)
+        owners = {}
+        for tid, paths in self._attached.items():
+            for path in paths:
+                owners[path] = tid if owners.get(path, tid) == tid else "?"
+        return self._summary, known, owners
 
     def _history_page(self, year, start):
         if (year, start) not in self._pages:
@@ -810,7 +1026,8 @@ class AmazonStep(sources.Step):
         if refresh:
             self.invoices(parsed[0], refresh=True)
         try:
-            return find_invoice(transaction, self.invoices, self._used, self._siblings(transaction), self._used_units)
+            return find_invoice(transaction, self.invoices, self._used, self._siblings(transaction), self._used_units,
+                                self._gap_context(transaction, parsed[0]))
         except Exception as e:  # Amazon injoignable ou page changée : jamais au hasard
             self.report.error("Factures Amazon illisibles",
                               f"{euros(transaction['amount'])} le {day(transaction)} ({type(e).__name__}: {e})")
@@ -821,7 +1038,11 @@ class AmazonStep(sources.Step):
 
     def _attach(self, transaction, found):
         """Joint chaque PDF concerné une seule fois (une commande peut en compter plusieurs)."""
-        files = found.get("files") or [found["file"]]
+        files = list(found.get("files") or [found["file"]])
+        if found.get("gap"):
+            summary = self._summary_file(found["order"])
+            if summary:
+                files.append(summary)
         attached = self._attached.setdefault(transaction["id"], set())
         for path in files:
             if path not in attached and self.attach(transaction, path, os.path.basename(path)):
@@ -833,6 +1054,12 @@ class AmazonStep(sources.Step):
             self._done.add(transaction["id"])
             if found.get("inferred") and found.get("order"):
                 self._claimed.add(found["order"])
+            if found.get("gap"):
+                self.report.warning("Remise Amazon absente des factures",
+                                    f"{euros(found['gap'])} le {day(transaction)} (commande {found['order']}) : "
+                                    f"remise Amazon de {euros(found['gap'])} absente des factures"
+                                    + (", récapitulatif joint" if self._summary_files.get(found["order"]) else
+                                       ", récapitulatif non joint"))
         return done
 
     def link(self, transaction, found):
