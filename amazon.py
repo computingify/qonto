@@ -14,6 +14,7 @@ figure dans le PDF de la facture.
   (commun aux sites de justificatifs depuis la spec 002, B2).
 """
 
+import datetime
 import os
 import re
 import tempfile
@@ -31,6 +32,8 @@ REFERENCE_RE = re.compile(r"^(" + ORDER_RE + r") (AMZN Mktp FR|Amazon\.fr|Amazon
 ORDERS_URL = "https://www.amazon.fr/gp/css/order-history"
 ORDER_URL = "https://www.amazon.fr/gp/your-account/order-details?orderID={}"
 ASK_INVOICE_URL = "https://www.amazon.fr/gp/help/contact/contact.html?orderID={}"
+HISTORY_URL = "https://www.amazon.fr/your-orders/orders?timeFilter=year-{year}&startIndex={start}"
+CARD_SELECTOR = ".order-card, .js-order-card"
 
 PROFILE_DIR = chrome.PROFILE_DIR
 
@@ -172,7 +175,7 @@ def as_document(item):
     if isinstance(item, Document):
         return item
     path, reference, total = item[:3]
-    return Document(path, [(reference, total)], amounts=[total] if total is not None else [])
+    return Document(path, [(reference, total)], amounts=[total] if total is not None else [], credit=None)
 
 
 # --- F4 : amazon.fr ---------------------------------------------------------
@@ -233,6 +236,20 @@ class AmazonBrowser(chrome.SiteBrowser):
             raise AmazonLoginRequired()
         return ["https://www.amazon.fr" + h if h.startswith("/") else h for h in links]
 
+    def order_card_texts(self, year, start_index):
+        """
+        Spec 012, F-F5 : texte affiché de chaque commande d'une page de l'historique (10 par page). Le contenu est
+        déchiffré par la page elle-même : on lit la page rendue, pas le HTML brut.
+        """
+        self._page.goto(HISTORY_URL.format(year=year, start=start_index), wait_until="domcontentloaded")
+        if "/ap/" in self._page.url:
+            raise AmazonLoginRequired()
+        try:
+            self._page.wait_for_selector(CARD_SELECTOR, timeout=15000)
+        except Exception:       # page sans commande : fin de l'année
+            return []
+        return self._page.evaluate("(sel) => [...document.querySelectorAll(sel)].map(e => e.innerText)", CARD_SELECTOR)
+
     def download(self, url, dest):
         response = self.context.request.get(url, timeout=60000)
         body = response.body()
@@ -261,6 +278,50 @@ def close_browser():
     chrome.SESSION.close()
 
 
+# --- F-F5 : historique des commandes (spec 012) -----------------------------
+
+CARD_DATE_RE = re.compile(r"COMMANDE EFFECTU[ÉE]E LE\s+(\d{1,2})\s+(\S+)\s+(\d{4})", re.IGNORECASE)
+CARD_TOTAL_RE = re.compile(r"\bTOTAL\s+([\d  .]*\d,\d{2})\s*€", re.IGNORECASE)
+CARD_ORDER_RE = re.compile(r"N°\s*DE COMMANDE\s+(" + ORDER_RE + ")", re.IGNORECASE)
+HISTORY_BEFORE, HISTORY_AFTER = 30, 2       # jours avant / après le débit
+HISTORY_PAGE = 10
+HISTORY_MAX_PAGES = 60
+
+
+def parse_order_card(text):
+    """{order, date, total} d'une carte de l'historique ; None si annulée (sans total) ou illisible."""
+    text = normalize(text)
+    date, total, order = CARD_DATE_RE.search(text), CARD_TOTAL_RE.search(text), CARD_ORDER_RE.search(text)
+    if not (date and total and order):
+        return None
+    month = date.group(2).lower().rstrip(".")
+    months = [m.lower() for m in sources.MONTHS]
+    if month not in months:
+        return None
+    return {"order": order.group(1).upper(),
+            "date": datetime.date(int(date.group(3)), months.index(month) + 1, int(date.group(1))),
+            "total": abs(_amount(total.group(1)))}
+
+
+def collect_history(fetch_page, date_from, date_to):
+    """
+    Commandes passées entre `date_from` et `date_to` (incluses). `fetch_page(année, début)` renvoie le texte
+    des cartes d'une page ; les pages vont de la plus récente à la plus ancienne : on s'arrête dès qu'on
+    est avant la fenêtre, et on couvre l'année précédente quand la fenêtre chevauche janvier.
+    """
+    found = []
+    for year in range(date_to.year, date_from.year - 1, -1):
+        for page in range(HISTORY_MAX_PAGES):
+            texts = fetch_page(year, page * HISTORY_PAGE)
+            if not texts:
+                break
+            orders = [o for o in (parse_order_card(t) for t in texts) if o]
+            found += [o for o in orders if date_from <= o["date"] <= date_to]
+            if orders and min(o["date"] for o in orders) < date_from:
+                break
+    return found
+
+
 # --- F2 / F3 : associer, joindre, décider ------------------------------------
 
 def _parts_detail(parts, total, amount, refund):
@@ -272,13 +333,174 @@ def _parts_detail(parts, total, amount, refund):
             f"{euros(total) if total is not None else 'montant illisible'} sur {euros(amount)} {word}")
 
 
-def find_invoice(transaction, invoices_for_order, used=()):
+MAX_UNITS = 16          # au-delà : règle par référence de paiement (spec 012, « Ce qu'on ne fait pas »)
+SEARCH_LIMIT = 20000    # garde-fou de la recherche de répartitions
+
+
+class Unit:
+    """Une facture (ou un avoir) lisible d'une commande : un bloc de PDF (spec 012, F-F1)."""
+
+    def __init__(self, document, index, reference, total, number):
+        self.document = document
+        self.path = document.path
+        self.reference = reference
+        self.total = total
+        self.number = number
+        self.key = number or (document.path, index)
+        self.cents = None if total is None else int(round(total * 100))
+
+    @property
+    def loose(self):
+        return not self.reference
+
+
+def order_units(documents):
+    """Toutes les factures des documents d'une commande, une même facture (même n°) une seule fois."""
+    units, seen = [], set()
+    for document in documents:
+        for index, (reference, total) in enumerate(document.invoices):
+            if total is None and not reference and document.amounts:
+                total = document.amounts[0]
+            number = document.numbers[index] if index < len(document.numbers) else None
+            unit = Unit(document, index, reference, total, number)
+            if unit.key in seen:
+                continue
+            seen.add(unit.key)
+            units.append(unit)
+    return units
+
+
+def _type_ok(document, refund):
+    """Une facture pour un débit, un avoir pour un remboursement (ancien format de tuple : type inconnu, accepté)."""
+    return document.credit is None or document.credit == refund
+
+
+def _eligible(units, order, refund, used, used_units):
+    """Factures utilisables pour un rapprochement par somme : total lisible, bon type, pas déjà jointes."""
+    result = []
+    for unit in units:
+        if unit.cents is None or unit.cents <= 0 or not _type_ok(unit.document, refund) or unit.key in used_units:
+            continue
+        if unit.loose and (not unit.document.orders or order not in unit.document.orders or unit.path in used):
+            continue
+        result.append(unit)
+    return result
+
+
+class _TooMany(Exception):
+    pass
+
+
+def _subsets(units, target, budget):
+    """Tous les groupes de `units` dont la somme (en centimes) est exactement `target`."""
+    found = []
+
+    def walk(start, remaining, chosen):
+        budget[0] += 1
+        if budget[0] > SEARCH_LIMIT:
+            raise _TooMany()
+        if remaining == 0:
+            found.append(tuple(chosen))
+            return
+        for index in range(start, len(units)):
+            if units[index].cents <= remaining:
+                chosen.append(units[index])
+                walk(index + 1, remaining - units[index].cents, chosen)
+                chosen.pop()
+    walk(0, target, [])
+    return found
+
+
+def _agreement(subset, payment_ref):
+    return sum(1 for u in subset if payment_ref and u.reference and u.reference.upper() == payment_ref.upper())
+
+
+def _cents(transaction):
+    return int(round(abs(float(transaction["amount"])) * 100))
+
+
+def _payment_ref(transaction):
+    parsed = parse_reference(transaction.get("reference"))
+    return parsed[2] if parsed else None
+
+
+def plan_order(transactions, units):
+    """
+    Spec 012, F-F1 : répartit les factures `units` entre les `transactions` d'une commande.
+    Renvoie {id: ("ok", [Unit]) | ("none", None) | ("ambiguous", None)}.
+    """
+    refs = {t["id"]: _payment_ref(t) for t in transactions}
+    budget = [0]
+    try:
+        solutions = []
+
+        def assign(index, free, chosen):
+            if index == len(transactions):
+                solutions.append(list(chosen))
+                return
+            for subset in _subsets(free, _cents(transactions[index]), budget):
+                taken = {id(u) for u in subset}
+                assign(index + 1, [u for u in free if id(u) not in taken], chosen + [subset])
+        assign(0, list(units), [])
+
+        if solutions:
+            def score(solution):
+                return sum(_agreement(s, refs[t["id"]]) for s, t in zip(solution, transactions))
+            best = max(score(s) for s in solutions)
+            solutions = [s for s in solutions if score(s) == best]
+            plan = {}
+            for index, transaction in enumerate(transactions):
+                same = {frozenset(id(u) for u in s[index]) for s in solutions}
+                plan[transaction["id"]] = (("ok", list(solutions[0][index])) if len(same) == 1
+                                           else ("ambiguous", None))
+            return plan
+
+        # Aucune répartition complète : chaque transaction seule, sans reprendre ce qu'une autre a pris.
+        # Celle dont la référence confirme un groupe passe d'abord.
+        candidates = {}
+        for transaction in transactions:
+            subsets = _subsets(units, _cents(transaction), budget)
+            candidates[transaction["id"]] = max((_agreement(s, refs[transaction["id"]]) for s in subsets), default=0)
+        plan, taken = {}, set()
+        for transaction in sorted(transactions, key=lambda t: -candidates[t["id"]]):
+            free = [u for u in units if id(u) not in taken]
+            subsets = _subsets(free, _cents(transaction), budget)
+            if len(subsets) > 1:
+                best = max(_agreement(s, refs[transaction["id"]]) for s in subsets)
+                subsets = [s for s in subsets if _agreement(s, refs[transaction["id"]]) == best]
+            if not subsets:
+                plan[transaction["id"]] = ("none", None)
+            elif len(subsets) == 1:
+                plan[transaction["id"]] = ("ok", list(subsets[0]))
+                taken.update(id(u) for u in subsets[0])
+            else:
+                plan[transaction["id"]] = ("ambiguous", None)
+        return plan
+    except _TooMany:
+        return {t["id"]: ("ambiguous", None) for t in transactions}
+
+
+def _ok(order, units):
+    files = []
+    for unit in units:
+        if unit.path not in files:
+            files.append(unit.path)
+    parts = [u.total for u in units]
+    found = {"kind": "ok", "order": order, "file": files[0], "files": files, "total": sum(parts), "parts": parts,
+             "units": [u.key for u in units]}
+    if all(u.loose for u in units):
+        found["seller"] = True
+    return found
+
+
+def find_invoice(transaction, invoices_for_order, used=(), siblings=None, used_units=()):
     """
     Cherche la facture d'une transaction. Renvoie un dict :
-    kind = ok | partial | none | noref | unknown, plus `file` (premier PDF), `files`
+    kind = ok | partial | none | noref | ambiguous | unknown, plus `file` (premier PDF), `files`
     (tous les PDF à joindre, une fois chacun), `total`, `order`.
     `invoices_for_order(order)` renvoie [Document ou (chemin, référence, total), ...].
-    `used` : PDF déjà joints à une autre transaction (spec 005, E-F2).
+    `used` : PDF déjà joints à une autre transaction (spec 005, E-F2) ; `used_units` : factures déjà jointes.
+    `siblings` : les transactions de la même commande traitées dans l'exécution (spec 012, F-F1).
     """
     parsed = parse_reference(transaction.get("reference"))
     if not parsed:
@@ -287,33 +509,51 @@ def find_invoice(transaction, invoices_for_order, used=()):
     documents = [as_document(d) for d in invoices_for_order(order)]
     if not documents:
         return {"kind": "none", "order": order}
+    return match_order(transaction, order, payment_ref, documents, siblings, used, used_units)
+
+
+def match_order(transaction, order, payment_ref, documents, siblings=None, used=(), used_units=()):
+    """Rapproche une transaction des factures de sa commande (`payment_ref` None : commande retrouvée par l'historique)."""
     amount = abs(float(transaction["amount"]))
     refund = transaction.get("side") == "credit"
+    units = order_units(documents)
+    eligible = _eligible(units, order, refund, used, used_units)
 
-    # E-F1 : toutes les factures qui portent la référence de paiement, tous PDF confondus.
-    # Une même facture listée deux fois (même n°) ne compte qu'une fois.
-    parts, files, seen = [], [], set()
-    for document in documents:
-        mine = []
-        for index, (reference, total) in enumerate(document.invoices):
-            if not reference or reference.upper() != payment_ref.upper():
-                continue
-            number = document.numbers[index] if index < len(document.numbers) else None
-            if number and number in seen:
-                continue
-            seen.add(number or (document.path, index))
-            mine.append(total)
-        if mine:
-            parts += mine
-            if document.path not in files:
-                files.append(document.path)
-    if files:
-        total = None if any(t is None for t in parts) else sum(parts)
-        found = {"order": order, "file": files[0], "files": files, "total": total, "parts": parts}
-        if total is not None and abs(total - amount) < 0.005:
-            return dict(found, kind="ok")
-        detail = _parts_detail(parts, total, amount, refund)
-        return dict(found, kind="partial", detail=detail)
+    group = [transaction]
+    if payment_ref is not None:
+        group = [t for t in (siblings or []) if t["id"] == transaction["id"] or (
+            (t.get("side") == "credit") == refund and (parse_reference(t.get("reference")) or (None,))[0] == order)]
+        if not any(t["id"] == transaction["id"] for t in group):
+            group.append(transaction)
+    taken = set()
+    if len(eligible) <= MAX_UNITS:
+        plan = plan_order(group, eligible)
+        state, chosen = plan[transaction["id"]]
+        if state == "ok":
+            return _ok(order, chosen)
+        taken = {id(u) for status, subset in plan.values() if status == "ok" for u in subset}
+        if state == "ambiguous":
+            return {"kind": "ambiguous", "order": order, "amount": amount,
+                    "parts": [u.total for u in eligible if id(u) not in taken]}
+
+    # Pas de somme exacte : les factures qui portent la référence de paiement (spec 005, E-F1),
+    # plus les documents du vendeur sans référence qui citent la commande (spec 012, F-F2).
+    mine = [u for u in units if id(u) not in taken and u.key not in used_units and _type_ok(u.document, refund) and (payment_ref is None or (
+        u.reference and u.reference.upper() == payment_ref.upper()))]
+    if mine:
+        own = [u.total for u in mine]
+        if None not in own and abs(sum(own) - amount) < 0.005:
+            return _ok(order, mine)
+        extras = [u for u in eligible if u.loose and id(u) not in taken and u not in mine] if payment_ref else []
+        shown = mine + extras
+        parts = [u.total for u in shown]
+        total = None if None in parts else sum(parts)
+        files = []
+        for unit in shown:
+            if unit.path not in files:
+                files.append(unit.path)
+        return {"kind": "partial", "order": order, "file": files[0], "files": files, "total": total, "parts": parts,
+                "units": [u.key for u in shown], "detail": _parts_detail(parts, total, amount, refund)}
 
     # E-F2 : documents du vendeur sans référence de paiement, rapprochés par commande + montant exact.
     loose = [d for d in documents if not d.has_reference]
@@ -375,6 +615,21 @@ def decision_item(transaction, found):
             cause += f" Document sans référence de paiement : {found['why']}."
         if found.get("file"):
             choices = [decision.ATTACH, decision.RETRY]
+    elif kind == "ambiguous":
+        cause = (f"Plusieurs combinaisons de factures de la commande donnent exactement {amount} : "
+                 "rien n'est joint sans ton choix."
+                 + (f" Factures restantes : {' + '.join(euros(t) for t in found['parts'])}." if found.get("parts") else ""))
+        choices = [decision.RETRY]
+    elif kind == "history":
+        candidates = found.get("candidates") or []
+        if candidates:
+            shown = ", ".join(f"{c['order']} du {c['date'].strftime('%d/%m/%Y')} ({euros(c['total'])})" for c in candidates)
+            cause = f"Référence Qonto sans numéro de commande. Plusieurs commandes Amazon ont ce montant : {shown}."
+        else:
+            cause = (f"Référence Qonto sans numéro de commande (« {normalize(transaction.get('reference')) or 'vide'} »). "
+                     f"Aucune commande Amazon du {found['window'][0].strftime('%d/%m')} au "
+                     f"{found['window'][1].strftime('%d/%m/%Y')} n'a un total de {amount}.")
+        choices = [decision.RETRY]
     else:
         cause = f"Référence Qonto non reconnue : « {normalize(transaction.get('reference')) or 'vide'} » ({normalize(transaction.get('label'))}). Impossible de retrouver la commande."
         choices = [decision.RETRY]
@@ -392,6 +647,8 @@ def decision_item(transaction, found):
     }
     if kind == "noref" and found.get("file"):
         item["attachLabel"] = "Joindre quand même"
+    if found.get("inferred") and kind in ("partial", "noref", "none", "ambiguous"):
+        item["cause"] = f"Commande {order} retrouvée par date et montant (référence Qonto sans numéro). " + item["cause"]
     return item
 
 
@@ -401,10 +658,15 @@ class AmazonStep(sources.Step):
     source = "Amazon"
 
     def __init__(self, society, year, month, attach, report, invoices_for_order=None,
-                 ask=decision.ask, transactions=None):
+                 ask=decision.ask, transactions=None, order_history=None):
         super().__init__(society, year, month, attach, report, ask=ask, transactions=transactions)
         self._invoices_for_order = invoices_for_order or self._download_invoices
+        self._order_history = order_history or self._read_history      # (du, au) -> [{order, date, total}]
         self._cache = {}
+        self._pages = {}                # pages de l'historique déjà lues : {(année, début): [textes]}
+        self._done = set()              # transactions dont les factures sont jointes (spec 012)
+        self._claimed = set()           # commandes jointes à un débit sans référence (spec 012, F-F5)
+        self._used_units = set()        # factures déjà jointes dans cette exécution (spec 012)
         self._used = set()              # PDF déjà joints dans cette exécution (spec 005, E-F2)
         self._attached = {}             # {id de transaction: PDF déjà joints}, jamais deux fois le même
         self._tmp = tempfile.mkdtemp(prefix="qonto-amazon-")
@@ -423,6 +685,20 @@ class AmazonStep(sources.Step):
             invoices.append(Document.from_text(path, pdf_text(path)))
         return invoices
 
+    def _history_page(self, year, start):
+        if (year, start) not in self._pages:
+            amazon = browser()
+            try:
+                texts = amazon.order_card_texts(year, start)
+            except AmazonLoginRequired:
+                amazon.open()
+                texts = amazon.order_card_texts(year, start)
+            self._pages[(year, start)] = texts
+        return self._pages[(year, start)]
+
+    def _read_history(self, date_from, date_to):
+        return collect_history(self._history_page, date_from, date_to)
+
     def invoices(self, order, refresh=False):
         if refresh or order not in self._cache:
             self._cache[order] = self._invoices_for_order(order)
@@ -435,12 +711,55 @@ class AmazonStep(sources.Step):
     def select(self, transactions):
         return split_by_period(transactions, self.year, self.month)
 
+    def _siblings(self, transaction):
+        """Transactions de la période encore à justifier, de la même commande (spec 012, F-F1)."""
+        parsed = parse_reference(transaction.get("reference"))
+        if not parsed:
+            return [transaction]
+        refund = transaction.get("side") == "credit"
+        return [t for t in self.inside if t["id"] not in self._done and (t.get("side") == "credit") == refund
+                and (parse_reference(t.get("reference")) or (None,))[0] == parsed[0]] or [transaction]
+
+    def _ordered_elsewhere(self):
+        """Commandes déjà rapprochées par une référence Qonto, dans l'exécution."""
+        return {parsed[0] for parsed in (parse_reference(t.get("reference")) for t in self.transactions) if parsed}
+
+    def _find_without_reference(self, transaction, refresh):
+        """Spec 012, F-F5 : débit sans n° de commande, cherché par date et montant dans l'historique."""
+        if transaction.get("side") == "credit":
+            return {"kind": "unknown", "order": None}
+        date = datetime.date.fromisoformat(sources.transaction_date(transaction))
+        window = (date - datetime.timedelta(days=HISTORY_BEFORE), date + datetime.timedelta(days=HISTORY_AFTER))
+        if refresh:
+            self._pages.clear()
+        try:
+            skipped = self._ordered_elsewhere() | self._claimed
+            candidates = [o for o in self._order_history(*window)
+                          if o["order"] not in skipped and sources.same_amount(o["total"], transaction["amount"])]
+            unique = {o["order"]: o for o in candidates}
+            candidates = sorted(unique.values(), key=lambda o: (o["date"], o["order"]))
+            if len(candidates) != 1:
+                return {"kind": "history", "order": None, "candidates": candidates if len(candidates) > 1 else [],
+                        "window": window}
+            order = candidates[0]["order"]
+            documents = [as_document(d) for d in self.invoices(order, refresh=refresh)]
+            if not documents:
+                return {"kind": "none", "order": order, "inferred": True}
+            found = match_order(transaction, order, None, documents, [transaction], self._used, self._used_units)
+            return dict(found, inferred=True)
+        except Exception as e:
+            self.report.error("Historique des commandes Amazon illisible",
+                              f"{euros(transaction['amount'])} le {day(transaction)} ({type(e).__name__}: {e})")
+            return {"kind": "unknown", "order": None}
+
     def find(self, transaction, refresh=False):
         parsed = parse_reference(transaction.get("reference"))
-        if parsed and refresh:
+        if not parsed:
+            return self._find_without_reference(transaction, refresh)
+        if refresh:
             self.invoices(parsed[0], refresh=True)
         try:
-            return find_invoice(transaction, self.invoices, self._used)
+            return find_invoice(transaction, self.invoices, self._used, self._siblings(transaction), self._used_units)
         except Exception as e:  # Amazon injoignable ou page changée : jamais au hasard
             self.report.error("Factures Amazon illisibles",
                               f"{euros(transaction['amount'])} le {day(transaction)} ({type(e).__name__}: {e})")
@@ -459,6 +778,10 @@ class AmazonStep(sources.Step):
         done = all(path in attached for path in files)
         if done:
             self._used.update(files)
+            self._used_units.update(found.get("units") or [])
+            self._done.add(transaction["id"])
+            if found.get("inferred") and found.get("order"):
+                self._claimed.add(found["order"])
         return done
 
     def link(self, transaction, found):
