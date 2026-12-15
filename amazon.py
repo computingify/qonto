@@ -1078,11 +1078,14 @@ class AmazonStep(sources.Step):
             if found.get("inferred") and found.get("order"):
                 self._claimed.add(found["order"])
             if found.get("gap"):
-                joined = summary in attached if summary else False
-                self.report.warning("Remise Amazon absente des factures",
-                                    f"{euros(transaction['amount'])} le {day(transaction)} (commande {found['order']}) : "
-                                    f"remise Amazon de {euros(found['gap'])} absente des factures"
-                                    + (", récapitulatif joint" if joined else ""))
+                # Récapitulatif joint : l'écart est justifié dans Qonto, rien à regarder → simple trace dans le log.
+                # Sinon les factures jointes ne valent pas le débit sans explication : avertissement.
+                detail = (f"{euros(transaction['amount'])} le {day(transaction)} (commande {found['order']}) : "
+                          f"remise Amazon de {euros(found['gap'])} absente des factures")
+                if summary and summary in attached:
+                    print(f"[INFO] {self.society}: {detail}, récapitulatif joint", flush=True)
+                else:
+                    self.report.warning("Remise Amazon absente des factures", detail + ", récapitulatif non joint")
         return done
 
     def link(self, transaction, found):
