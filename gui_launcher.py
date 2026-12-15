@@ -19,6 +19,7 @@ import tempfile
 import uuid
 import status
 import decision
+import fec_import
 from datetime import date
 
 SOCIETIES = ("adn-dev", "adn-group", "solio")
@@ -42,6 +43,8 @@ ALLOWED_EXTENSIONS = {
 
 @app.errorhandler(413)
 def _too_large(_error):
+    if request.path.startswith('/api/fec'):
+        return jsonify({'error': 'Envoi refusé : 64 Mo maximum pour les FEC déposés.'}), 400
     return jsonify({'error': 'Fichier refusé : 64 Mo maximum par envoi, 15 Mo par fichier.'}), 400
 
 
@@ -677,6 +680,33 @@ def api_attach():
         manager.attaching = True
     result = manager.attach_after(society, paths)
     return jsonify(result), (200 if result['status'] == 'attached' else 502)
+
+
+@app.route('/api/fec', methods=['GET'])
+def api_fec():
+    """Onglet « FEC du cabinet » : exercices rangés par société, rappel trimestriel, imports précédents."""
+    return jsonify(fec_import.state())
+
+
+@app.route('/api/fec/import', methods=['POST'])
+def api_fec_import():
+    """Dépôt de FEC (.txt ou .zip, plusieurs à la fois) : contrôlés puis rangés dans fec/<société>/ ; un résultat par fichier."""
+    uploads = request.files.getlist('files')
+    if not uploads:
+        return jsonify({'error': 'Aucun fichier reçu'}), 400
+    items = [(upload.filename or '', upload.read()) for upload in uploads]
+    result = fec_import.import_files(items)
+    result['state'] = fec_import.state()
+    return jsonify(result)
+
+
+@app.route('/api/fec/remove', methods=['POST'])
+def api_fec_remove():
+    """« Retirer » : l'exercice quitte fec/<société>/ (la confirmation est demandée par l'interface)."""
+    body = request.get_json(silent=True) or {}
+    if not fec_import.remove_exercise(str(body.get('society', '')), str(body.get('closing', ''))):
+        return jsonify({'error': 'Exercice inconnu'}), 404
+    return jsonify({'status': 'removed', 'state': fec_import.state()})
 
 
 @app.route('/api/logs', methods=['GET'])
