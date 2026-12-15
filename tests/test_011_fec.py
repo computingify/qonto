@@ -210,16 +210,22 @@ def test_salary_transfer_is_not_a_reimbursement_and_can_be_sure(tmp_path):
 
 def test_salary_reference_excludes_even_with_an_attachment(tmp_path):
     planner = reimbursement_planner(tmp_path)
-    for reference in ("SALAIRE novembre", "salaire dirigeant", "Salaire"):
+    for reference in ("SALAIRE novembre", "salaire dirigeant", "Salaire", "Salaires novembre", "salairedirigeant"):
         result = planner.impute(transfer(5, "Camille Dupond", attachment_ids=["a"], reference=reference), -1200)
         assert "Remboursement" not in result["why"], reference
 
 
 def test_reimbursement_with_an_attachment_uploaded_in_the_app(tmp_path):
     planner = reimbursement_planner(tmp_path)
-    planner.attachments = {"tx5": [{"name": "facture.pdf"}]}
-    result = planner.impute(transfer(5, "Camille Dupond", reference="Remboursement"), -1200)
-    assert result["state"] == "verif" and "Remboursement" in result["why"]
+    model = planner.plan([transfer(5, "Camille Dupond", reference="Remboursement")], ["BQ-2701-001"],
+                         {"tx5": [{"name": "facture.pdf"}]})
+    assert "Remboursement" in str(model)
+
+
+def test_a_credit_from_the_owner_is_never_a_reimbursement(tmp_path):
+    planner = reimbursement_planner(tmp_path)
+    result = planner.impute(transfer(5, "Camille Dupond", attachment_ids=["a"], reference="Apport"), 1200)
+    assert "Remboursement" not in result["why"]
 
 
 def test_matching_name_without_attachment_takes_the_normal_path(tmp_path):

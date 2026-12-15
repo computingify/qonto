@@ -560,13 +560,14 @@ class Planner:
 
     # -- imputation -----------------------------------------------------------------------------------------------------
 
-    def _is_reimbursement(self, transaction, key):
+    def _is_reimbursement(self, transaction, key, cents):
         """
         Remboursement à l'exploitant : les trois conditions ensemble. Nom du tiers contenant tous les mots d'un nom
-        configuré (mots entiers, ordre indifférent), justificatif joint (Qonto ou déposé), et référence sans « salaire ».
+        configuré (mots entiers, ordre indifférent), justificatif joint (Qonto ou déposé), et référence sans « salaire »
+        (« Salaires », « salairedirigeant » compris). Un crédit n'est jamais un remboursement.
         Sinon l'opération suit le chemin normal (un virement de salaire n'est pas un remboursement).
         """
-        if not key or not self.reimbursement:
+        if cents >= 0 or not key or not self.reimbursement:
             return False
         words = set(key.split(" "))
         if not any(set(r.split(" ")) <= words for r in self.reimbursement):
@@ -574,7 +575,7 @@ class Planner:
         # self.attachments est posé par plan() avant chaque impute ; vide si impute est appelé seul.
         if not (transaction.get("attachment_ids") or (self.attachments or {}).get(transaction.get("id"))):
             return False
-        return "SALAIRE" not in norm(transaction.get("reference")).split(" ")
+        return "SALAIRE" not in norm(transaction.get("reference"))
 
     def impute(self, transaction, cents):
         """{state, why, lines, ref} d'une opération. Ordre de la spec (étapes 1 à 6)."""
@@ -600,7 +601,7 @@ class Planner:
             if paid:
                 return paid
 
-        reimbursement = self._is_reimbursement(transaction, key)
+        reimbursement = self._is_reimbursement(transaction, key, cents)
 
         # 3. Tiers déjà imputé dans les FEC : le dernier compte utilisé.
         # (jamais pour un crédit SOLIO : le dernier voyageur n'est pas le payeur, 47100000 plus bas)
