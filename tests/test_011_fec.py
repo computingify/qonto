@@ -395,10 +395,10 @@ def test_adn_dev_sales_journal_and_payment_letter(tmp_path):
 
 
 def test_guestflow_sales_become_the_solio_sales_journal(tmp_path):
-    sales = [{"piece": "FA-27-010", "date": "2027-01-08", "label": "Séjour Exemple", "invoiceNumber": "F-001",
+    sales = [{"journal": "VT", "piece": "FA-27-010", "date": "2027-01-08", "label": "Séjour Exemple", "invoiceNumber": "F-001",
               "lines": [{"account": "411", "aux": "CEXEMPL", "auxLabel": "EXEMPLE", "debitCents": 11000},
                         {"account": "70600000", "creditCents": 10000}, {"account": "44571100", "creditCents": 1000}]},
-             {"piece": "FA-27-011", "date": "2027-01-09", "lines": [{"account": "411", "debitCents": 500},
+             {"journal": "VT", "piece": "FA-27-011", "date": "2027-01-09", "lines": [{"account": "411", "debitCents": 500},
                                                                       {"account": "70600000", "creditCents": 400}]}]
     ledger = ledger_from(bank_pair(1, "20261101", "FGOOGLE", 816, "GOOGLE"), tmp_path)
     gf = {"tx9": {"state": "reconciled", "allocations": [
@@ -448,27 +448,27 @@ class Response:
         return self._payload
 
 
-def test_sales_contract_maps_entries_client_and_pdf():
+def test_sales_contract_maps_entries_and_client_without_any_pdf_call():
     config = {"url": "https://gf.example.test", "key": "k", "secret": "s"}
     payload = {"version": 1, "month": "2027-01", "entries": [{
-        "pieceRef": "F-001", "date": "2027-01-08", "label": "Sejour Exemple",
-        "client": {"account": "CEXEMPL", "label": "EXEMPLE Paul"}, "reservationId": "r1", "paymentIds": ["p1"],
+        "journal": "VT", "pieceRef": "F-001", "date": "2027-01-08", "label": "Sejour Exemple",
+        "client": {"account": "CEXEMPL", "label": "EXEMPLE Paul"}, "reservationId": 12, "reservationNumber": "GF-1",
+        "ledgerKey": "deposit", "paymentIds": ["p1"],
         "lines": [{"account": "411", "aux": "CEXEMPL", "debitCents": 11000, "creditCents": 0},
                   {"account": "70600000", "aux": None, "debitCents": 0, "creditCents": 11000}],
-        "invoice": {"number": "F-001", "hasPdf": True}}]}
+        "invoice": {"number": "F-001", "hasPdf": False}}]}
     urls = []
 
     def http_get(url, headers, timeout):
         urls.append(url)
-        if url.endswith("/pdf"):
-            return Response(200, content=b"%PDF-1.4 test")
         return Response(200, payload)
     sale = guestflow.fetch_sales(config, 2027, 1, http_get=http_get, now_ms=1)["sales"][0]
-    assert urls[1].endswith("/connector/accounting/v1/sales/F-001/pdf")
+    assert len(urls) == 1 and not any("/pdf" in u for u in urls)
     assert sale["piece"] == "F-001" and sale["invoiceNumber"] == "F-001" and sale["paymentIds"] == ["p1"]
+    assert sale["journal"] == "VT" and sale["reservationId"] == 12 and sale["ledgerKey"] == "deposit"
     assert sale["lines"][0] == {"account": "411", "aux": "CEXEMPL", "auxLabel": "EXEMPLE Paul",
                                 "debitCents": 11000, "creditCents": 0}
-    assert sale["lines"][1]["auxLabel"] == "" and sale["pdf"] == b"%PDF-1.4 test"
+    assert sale["lines"][1]["auxLabel"] == "" and sale["pdf"] is None
 
 
 def test_sales_route_absent_is_a_clean_error():
@@ -627,7 +627,7 @@ def test_write_fec_reports_counts_and_problems(tmp_path, capsys):
 # ---------------------------------------------------------------------------------------------------------------------
 
 def sale_for(pieces=("p1", "p2"), account="CMARTIN", total=10000, **extra):
-    data = {"piece": "VT-1", "date": "2027-01-05", "label": "Resa", "invoiceNumber": "F1", "paymentIds": list(pieces),
+    data = {"journal": "VT", "piece": "VT-1", "date": "2027-01-05", "label": "Resa", "invoiceNumber": "F1", "paymentIds": list(pieces),
             "lines": [{"account": "411", "aux": account, "auxLabel": "MARTIN", "debitCents": total, "creditCents": 0},
                       {"account": "70600000", "aux": "", "auxLabel": "", "debitCents": 0, "creditCents": total}], "pdf": None}
     data.update(extra)
@@ -755,7 +755,7 @@ def test_fetch_sales_drops_invalid_entries_with_a_warning():
         status_code = 200
         content = b""
         def json(self):
-            good = {"pieceRef": "VT-1", "date": "2027-01-05", "label": "x", "paymentIds": [],
+            good = {"journal": "VT", "pieceRef": "VT-1", "date": "2027-01-05", "label": "x", "paymentIds": [],
                     "lines": [{"account": "411", "aux": "C1", "debitCents": 100}, {"account": "706", "creditCents": 100}]}
             return sales_response([good, dict(good, pieceRef=""), dict(good, pieceRef="VT-2", date=None),
                                    dict(good, pieceRef="VT-3", lines=[{"account": "", "debitCents": 1}]),

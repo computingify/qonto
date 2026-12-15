@@ -25,7 +25,7 @@ import json
 import os
 import re
 import time
-from urllib.parse import quote, urlparse
+from urllib.parse import urlparse
 
 import requests
 
@@ -128,7 +128,7 @@ def fetch_receipts(config, year, month, http_get=None, now_ms=None):
         raise GuestFlowError("GuestFlow injoignable", f"{type(e).__name__} sur {host} : {str(e)[:150]}")
 
     code = response.status_code
-    if code in (401, 403):
+    if code == 401:
         raise GuestFlowError("GuestFlow refuse la clé ou la signature",
                              f"réponse {code} (clé, secret ou heure de l'ordinateur à vérifier)")
     if code == 404:
@@ -147,11 +147,12 @@ def fetch_receipts(config, year, month, http_get=None, now_ms=None):
 def fetch_sales(config, year, month, http_get=None, now_ms=None):
     """
     Ventes du mois pour le FEC (spec 011, F2) : `GET /connector/accounting/v1/sales?month=AAAA-MM`, même signature que
-    les encaissements. Contrat v1 (prompt GuestFlow du 14/12/2026) : {version: 1, month, entries: [{pieceRef, date,
-    label, client: {account, label}, reservationId, paymentIds: [...], lines: [{account, aux, debitCents, creditCents}],
-    invoice: {number, hasPdf} | null}]}. Le PDF d'une facture se lit sur `GET /connector/accounting/v1/sales/<pieceRef>/pdf`.
-    Renvoie {"sales": [...]} au format interne du FEC. Route absente (404), injoignable ou illisible : GuestFlowError,
-    le FEC sort alors sans le journal VT de SOLIO.
+    les encaissements. Contrat v1 tel que livré par GuestFlow (avenant du 15/12/2026) : {version: 1, month, entries:
+    [{journal, pieceRef, date, label, client: {account, label}, reservationId (nombre|null), reservationNumber
+    (affichage seulement), ledgerKey, paymentIds: [...], lines: [{account, aux, debitCents, creditCents}],
+    invoice: {number, hasPdf} | null}]}. Aucun PDF de vente. Erreurs : 400, 401, 503 (export indisponible), autre.
+    Renvoie {"sales": [...], "warnings": [...]} au format interne du FEC. Toute erreur : GuestFlowError, le FEC sort
+    alors sans le journal des ventes de SOLIO (jamais pris pour un mois sans ventes).
     """
     http_get = http_get or requests.get
     path = f"{SALES_PATH}?month={month_param(year, month)}"
@@ -167,8 +168,14 @@ def fetch_sales(config, year, month, http_get=None, now_ms=None):
     code = response.status_code
     if code == 404:
         raise GuestFlowError("Route des ventes absente", "GuestFlow pas encore à jour (réponse 404)")
-    if code in (401, 403):
-        raise GuestFlowError("GuestFlow refuse la clé ou la signature", f"réponse {code}")
+    if code == 401:
+        raise GuestFlowError("GuestFlow refuse la clé ou la signature",
+                             f"réponse {code} (clé, secret ou heure de l'ordinateur à vérifier)")
+    if code == 503:
+        raise GuestFlowError("Export des ventes GuestFlow indisponible",
+                             f"export des ventes indisponible (plugin comptabilité coupé) : {_snippet(response)}")
+    if code == 400:
+        raise GuestFlowError("GuestFlow a refusé la demande", f"réponse 400 : {_snippet(response)}")
     if code != 200:
         raise GuestFlowError(f"GuestFlow a répondu {code}", _snippet(response))
     try:
@@ -195,19 +202,48 @@ def fetch_sales(config, year, month, http_get=None, now_ms=None):
             lines.append({"account": line.get("account"), "aux": aux,
                           "auxLabel": (client.get("label") or "") if aux and aux == client.get("account") else "",
                           "debitCents": int(line.get("debitCents") or 0), "creditCents": int(line.get("creditCents") or 0)})
-        pdf = None
-        if invoice.get("hasPdf") and entry.get("pieceRef"):
-            pdf = fetch_sale_pdf(config, entry["pieceRef"], http_get=http_get, now_ms=now_ms)
         sales.append({"piece": entry.get("pieceRef") or "", "date": entry.get("date"), "label": entry.get("label") or "",
+                      "journal": entry["journal"], "ledgerKey": entry.get("ledgerKey"),
+                      "reservationId": entry.get("reservationId"), "reservationNumber": entry.get("reservationNumber"),
                       "invoiceNumber": invoice.get("number"), "paymentIds": list(entry.get("paymentIds") or []),
-                      "lines": lines, "pdf": pdf})
+                      "lines": lines, "pdf": None})
     return {"version": data["version"], "month": data["month"], "sales": sales, "warnings": warnings}
+
+
+JOURNAL_PATTERN = re.compile(r"[A-Za-z0-9]{2,4}")
+
+
+def fetch_neighbor_payouts(config, year, month, http_get=None, now_ms=None):
+    """Écritures MOLV (versements Mollie reçus) du mois précédent et du suivant : un versement du 31 peut arriver sur
+    Qonto le 2. Elles ne servent qu'à reconnaître ce crédit, jamais écrites. Mois illisible ou pas encore ouvert : ignoré."""
+    payouts = []
+    for y, m in ((year - (month == 1), 12 if month == 1 else month - 1), (year + (month == 12), 1 if month == 12 else month + 1)):
+        try:
+            sales = fetch_sales(config, y, m, http_get=http_get, now_ms=now_ms)["sales"]
+        except Exception:
+            continue
+        payouts += [s for s in sales if str(s.get("piece") or "").startswith("MOLV-")]
+    return payouts
 
 
 def _sale_problem(entry):
     """Raison pour laquelle une écriture de vente est inutilisable (None si elle est valide)."""
+    journal = entry.get("journal")
+    if not isinstance(journal, str) or not JOURNAL_PATTERN.fullmatch(journal):
+        return f"journal invalide ({journal!r})"
+    if journal in ("BQ", "AC"):
+        return f"journal {journal} réservé à la banque ou aux achats"
     if not isinstance(entry.get("pieceRef"), str) or not entry["pieceRef"].strip():
         return "pièce sans référence"
+    reservation = entry.get("reservationId")
+    if reservation is not None and (isinstance(reservation, bool) or not isinstance(reservation, int)):
+        return f"reservationId invalide ({reservation!r})"
+    for key in ("ledgerKey", "reservationNumber"):
+        if entry.get(key) is not None and not isinstance(entry[key], str):
+            return f"{key} invalide ({entry[key]!r})"
+    payments = entry.get("paymentIds")
+    if payments is not None and (not isinstance(payments, list) or not all(isinstance(p, str) for p in payments)):
+        return "paymentIds illisible"
     date = entry.get("date")
     try:
         if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
@@ -228,22 +264,6 @@ def _sale_problem(entry):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 return f"montant invalide ({key} = {value!r})"
     return None
-
-
-def fetch_sale_pdf(config, piece_ref, http_get=None, now_ms=None):
-    """PDF d'une facture de vente ; None si GuestFlow ne le rend pas (la vente reste dans le FEC, sans pièce jointe)."""
-    http_get = http_get or requests.get
-    path = f"{SALES_PATH}/{quote(str(piece_ref), safe='')}/pdf"
-    timestamp = int(now_ms if now_ms is not None else time.time() * 1000)
-    try:
-        response = http_get(config["url"].rstrip("/") + path, headers=request_headers(config, path, timestamp),
-                            timeout=TIMEOUT_SECONDS)
-    except requests.RequestException:
-        return None
-    content = getattr(response, "content", b"") or b""
-    if response.status_code != 200 or not content.startswith(b"%PDF"):
-        return None
-    return content
 
 
 def _snippet(response):

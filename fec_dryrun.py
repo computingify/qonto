@@ -195,8 +195,11 @@ def _live_inputs(society, year, month, with_attachments):
             extra["gf_credits"] = details.get("credits")
             try:
                 extra["sales"] = guestflow.fetch_sales(config, year, month)["sales"]
+                extra["neighbor_payouts"] = guestflow.fetch_neighbor_payouts(config, year, month)
+            except guestflow.GuestFlowError as e:
+                print(f"{e.title} ({e.detail}) : journaux des ventes SOLIO absents de l'essai")
             except Exception as e:
-                print(f"Ventes GuestFlow non lues ({type(e).__name__}) : journal VT absent de l'essai")
+                print(f"Ventes GuestFlow non lues ({type(e).__name__}) : journaux des ventes SOLIO absents de l'essai")
     elif society == "adn-dev":
         try:
             extra["invoices"] = fec.fetch_client_invoices(client.baseUrl, client.genericHeaders)

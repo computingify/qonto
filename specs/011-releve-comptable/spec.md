@@ -440,3 +440,53 @@ Tranchés le 14/12/2026 :
 10. (F2) Doublons : F2 **démarre avec décembre 2026**, envoyé début janvier 2027.
 11. (F2) Route des ventes GuestFlow : **oui**, réalisée dans une session
     GuestFlow à partir du prompt fourni le 14/12/2026.
+12. (F2) Versements Mollie : **journal Mollie complet** (Adrien, 15/12/2026),
+    voir « Avenant du 15/12/2026 ».
+
+## Avenant du 15/12/2026 — contrat `/sales` tel que livré (GuestFlow PR #1334)
+
+La route livrée diffère du contrat du 14/12/2026. Le client s'y aligne :
+
+- **Erreurs** : 400 `INVALID_MONTH`, 401 `UNAUTHENTICATED` (jamais de 403),
+  503 `JOURNAL_UNAVAILABLE` = « export des ventes indisponible » (jamais un
+  mois sans ventes) ; le refus « compte boissons manquant » est rendu tel quel.
+  Toute erreur : journal des ventes SOLIO absent du FEC, avertissement visible.
+- **Champs** : `reservationId` est un nombre ou `null` (même valeur que
+  `allocations[].reservationId` de `/receipts`) ; `reservationNumber` (chaîne
+  ou `null`) sert à l'affichage seulement, jamais à une jointure ; `ledgerKey`
+  (chaîne ou `null`) ; `paymentIds` vaut `[]`, jamais `null` ; `journal` vaut
+  `VT` ou le code du journal Mollie réglé dans GuestFlow. Une écriture sans
+  `journal` valide (2 à 4 lettres ou chiffres) est écartée avec un
+  avertissement.
+- **Pas de PDF de vente** : plus d'appel à `/sales/<pieceRef>/pdf`
+  (`invoice.hasPdf` vaut toujours `false`). Les justificatifs viennent de
+  l'import Qonto, joints aux transactions.
+- **Journaux** : chaque écriture va dans le journal donné par `journal`,
+  jamais en `VT` d'office. Le journal Mollie a pour `JournalLib` « MOLLIE »,
+  se range entre `VT` et `AC`, numérotation continue comme les autres.
+- **Versements Mollie (arbitrage 12)** : les écritures « lien payé »
+  (`…-MOLL-AAMM`, débit compte d'attente Mollie / crédit 411) et « frais »
+  (`MOLF-…`) sont reprises. Les écritures « versement reçu » (`MOLV-…`) ne
+  sont **jamais écrites** (leur ligne banque est déjà dans le journal Qonto),
+  mais elles servent à reconnaître le crédit Qonto du versement : montant
+  exact du débit banque, date de valeur à ±7 jours. Ce crédit est alors imputé
+  au **compte d'attente Mollie** (le compte crédité par l'écriture `MOLV`),
+  opération sûre, et non plus en 411 par client d'après `/receipts` : le 411
+  est déjà crédité par « lien payé ». Un `MOLV` sans crédit Qonto en face :
+  avertissement. L'option GuestFlow « Exporter les versements Mollie reçus »
+  doit rester cochée.
+- **Lettrage** d'un crédit (allocation `/receipts`) avec les ventes :
+  `paymentId` non nul → toutes les écritures dont `paymentIds` le contient ;
+  sinon → toutes les écritures de même (`reservationId`, `ledgerKey`), les deux
+  non nuls. Un paiement peut produire plusieurs écritures (taux de TVA,
+  paiement en plusieurs morceaux) : crédits et écritures reliés forment un
+  groupe, lettré d'une seule lettre si, pour le client, la somme des lignes
+  411 des écritures égale la somme des contreparties 411 ; sinon rien n'est
+  lettré. Une écriture « lien payé » Mollie et la vente qu'elle règle
+  (même `paymentId`) sont lettrées entre elles de la même façon.
+- **`pieceRef`** : reprise telle quelle (latin-1, ≤ 24 caractères), passée par
+  la règle PieceRef du cabinet. L'outil ne garde aucune `pieceRef` d'un appel
+  à l'autre : le passage `VHS…` ↔ `F-…` est sans effet.
+- **Hors périmètre** : `reservationNumber` n'est pas affiché dans le relevé.
+- **Vérification réelle** : appels sur 2026-11 et 2026-12 dès qu'Adrien a
+  installé la release GuestFlow.

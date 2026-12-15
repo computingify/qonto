@@ -9,7 +9,6 @@ Ce module est pur : aucun réseau (sauf `fetch_client_invoices`, appelé par l'o
 `confidential.json`. Les données arrivent en paramètres.
 """
 
-import base64
 import datetime
 import decimal
 import hashlib
@@ -37,8 +36,23 @@ SUFFIX_VERIF, SUFFIX_NEW = " (à vérifier)", " (nouveau compte)"
 FEC_COLUMNS = ["JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "CompteNum", "CompteLib", "CompAuxNum",
                "CompAuxLib", "PieceRef", "PieceDate", "EcritureLib", "Debit", "Credit", "EcritureLet", "DateLet",
                "ValidDate", "Montantdevise", "Idevise"]
-JOURNALS = {"BQ": "QONTO", "AC": "ACHATS", "VT": "VENTES"}
-JOURNAL_RANK = {"VT": 0, "AC": 1, "BQ": 2}
+MOLLIE_LIB, MOLLIE_RANK = "MOLLIE", 0.5
+
+
+class _Journals(dict):
+    """Tout code de journal inconnu qui n'est ni VT, ni AC, ni BQ est le journal Mollie réglé dans GuestFlow."""
+
+    def __init__(self, known, default):
+        super().__init__(known)
+        self.default = default
+
+    def __missing__(self, key):
+        return self.default
+
+
+JOURNALS = _Journals({"BQ": "QONTO", "AC": "ACHATS", "VT": "VENTES"}, MOLLIE_LIB)
+JOURNAL_RANK = _Journals({"VT": 0, "AC": 1, "BQ": 2}, MOLLIE_RANK)     # le journal Mollie se range entre VT et AC
+MOLV_PREFIX = "MOLV-"
 REIMBURSEMENT_DEFAULT = ()              # les noms viennent de confidential.json (fec.reimbursement-names), jamais du code
 
 
@@ -521,7 +535,7 @@ class Planner:
     """
 
     def __init__(self, society, year, month, knowledge, gf_credits=None, invoices=None, sales=None,
-                 reimbursement=None, other_ibans=(), other_names=(), read=None, sales_problem=""):
+                 reimbursement=None, other_ibans=(), other_names=(), read=None, sales_problem="", neighbor_payouts=()):
         self.society = getattr(society, "value", society)
         self.year, self.month = year, month
         self.knowledge = knowledge
@@ -532,6 +546,9 @@ class Planner:
         self.other_ibans, self.other_names = other_ibans, other_names
         self.read = read or releve._read
         self.sales_problem = sales_problem
+        self.molv = {}                                 # id de transaction Qonto -> écriture MOLV reconnue
+        # MOLV des mois voisins : un versement du 31 crédité le 2 du mois suivant reste un versement Mollie
+        self.neighbor_payouts = [s for s in (neighbor_payouts or ()) if str(s.get("piece") or "").startswith(MOLV_PREFIX)]
         self.existing = list(knowledge.existing)       # + codes créés pendant cette génération
         self.dialect = getattr(knowledge.ledger, "dialect", None) or Dialect()
         self.code_limit = CODE_MAX                     # 13 caractères au plus (règle du cabinet)
@@ -585,6 +602,17 @@ class Planner:
         key = third_key(transaction)
         solio_credit = self.society == "solio" and credit
         unreliable = ""
+
+        # 0. Versement Mollie reconnu par son écriture MOLV : compte d'attente Mollie, jamais 411 par client.
+        molv = self.molv.get(transaction.get("id")) if credit else None
+        if molv is not None:
+            return {"state": "sure", "lines": [_line(molv["account"], abs(cents), complib=molv["complib"])],
+                    "why": f"Versement Mollie reconnu (écriture {molv['piece']} de GuestFlow).", "ref": None}
+        # 0 bis. Crédit Mollie sans MOLV alors que le journal Mollie est exporté : son 411 est déjà crédité par
+        # « lien payé », l'imputer en 411 d'après GuestFlow le créditerait deux fois.
+        if credit and self._mollie_journal() and "MOLLIE" in norm(name).upper():
+            return {"state": "verif", "lines": [_line(WAITING, abs(cents), complib="Compte d'attente")],
+                    "why": "Versement Mollie sans écriture MOLV de GuestFlow en face : 47100000, à vérifier.", "ref": None}
 
         # 1. Encaissement SOLIO : un compte client par client, d'après GuestFlow.
         if solio_credit and self.gf_credits is not None:
@@ -669,10 +697,11 @@ class Planner:
 
     def _sale_client(self, allocation):
         """(code, libellé) du client de la vente du mois qui porte le paiement ou la facture de cette allocation."""
-        keys = [k for k in ((allocation.get("invoice") or {}).get("number"), allocation.get("paymentId")) if k]
+        keys = set(_allocation_keys(allocation, every=True))
         for sale in self.sales:
-            own = set(sale.get("paymentIds") or ()) | ({sale["invoiceNumber"]} if sale.get("invoiceNumber") else set())
-            if own & set(keys):
+            if str(sale.get("piece") or "").startswith(MOLV_PREFIX):
+                continue
+            if keys & _sale_keys(sale):
                 line = next((l for l in sale.get("lines") or [] if str(l.get("account") or "").startswith("411") and l.get("aux")), None)
                 if line:
                     return line["aux"], line.get("auxLabel") or ""
@@ -692,11 +721,12 @@ class Planner:
             code = sale_client[0] if sale_client else releve.client_account(allocation.get("client"))
             if code not in grouped:
                 grouped[code] = {"cents": 0, "name": (sale_client[1] if sale_client and sale_client[1] else allocation.get("client")),
-                                 "ref": None}
+                                 "ref": None, "keys": []}
                 order.append(code)
             grouped[code]["cents"] += amount
             number = (allocation.get("invoice") or {}).get("number") or allocation.get("paymentId")
             grouped[code]["ref"] = grouped[code]["ref"] or number
+            grouped[code]["keys"].extend(_allocation_keys(allocation))
         if not order:
             return None
         lines, states = [], []
@@ -706,6 +736,7 @@ class Planner:
             lines.append(_line("411", grouped[code]["cents"], code,
                                self.knowledge.ledger.aux.get(code) or upper_name(grouped[code]["name"] or "Client"),
                                "Clients", grouped[code]["ref"]))
+            lines[-1]["keys"] = grouped[code]["keys"]
         total = sum(l["cents"] for l in lines)
         if total > abs(cents):
             return None
@@ -814,9 +845,10 @@ class Planner:
         """
         self.attachments = attachments or {}
         self.entries, self.ops = [], []
-        sale_refs = {}
+        sale_refs = []
         overlays = []
         self._pdf_cache = self._pdf_error = None
+        self._match_molv(ordered)
         for transaction, piece in zip(ordered, pieces):
             cents = releve.signed_cents(transaction)
             if cents == 0:                                 # jamais de ligne nulle dans le FEC : l'opération reste au relevé
@@ -837,6 +869,7 @@ class Planner:
                                       abs(cents) if line["cents"] is None else line["cents"],
                                       line["aux"], line["auxlib"])
                 cp["ref"] = line.get("ref")
+                cp["keys"] = list(line.get("keys") or ([("inv", line["ref"])] if line.get("ref") else []))
                 cp["new"] = bool(line.get("new")) or (imputation["state"] == "new" and bool(line["aux"]))
                 counterparts.append(cp)
                 bank["lines"].append(cp)
@@ -857,8 +890,8 @@ class Planner:
                 self.entries.append(purchase)
                 op["entries"].append(purchase)
             for cp in counterparts:
-                if cp.get("ref"):
-                    sale_refs.setdefault(cp["ref"], []).append(cp)
+                if cp.get("keys"):
+                    sale_refs.append(cp)
             self.ops.append(op)
             overlays.append(op)
         self._sales_entries()
@@ -932,7 +965,8 @@ class Planner:
         return entry, doubt
 
     def _sales_entries(self):
-        """Journal VT : factures émises dans Qonto (ADN-Dev) ou ventes GuestFlow (SOLIO)."""
+        """Journal VT : factures émises dans Qonto (ADN-Dev) ; ventes GuestFlow (SOLIO) dans le journal donné par
+        GuestFlow (VT, ou journal Mollie) ; les écritures MOLV ne sont jamais écrites."""
         for invoice in self.invoices:
             issue = _fec_iso(invoice.get("issue_date"))
             if issue is None or (issue.year, issue.month) != (self.year, self.month):
@@ -955,11 +989,17 @@ class Planner:
                 lines.append(self._entry_line(SALES_VAT_ACCOUNT, "TVA collectée", "credit", vat))
             entry = {"journal": "VT", "date": issue, "piece": str(invoice.get("number") or ""),
                      "lib": upper_name(f"{invoice.get('number')} {auxlib}") + suffix, "lines": lines, "txid": None, "op": None,
-                     "pdf_bytes": invoice.get("pdf"), "pdf": ""}
+                     "pdf_bytes": invoice.get("pdf"), "pdf": "", "keys": {("inv", str(invoice.get("number") or ""))}}
             self._prune(entry)
             self._check_balanced(entry)
             self.entries.append(entry)
         for sale in self.sales:
+            journal = sale.get("journal")
+            if not isinstance(journal, str) or not re.fullmatch(r"[A-Za-z0-9]{2,4}", journal):
+                self.problems.append(f"vente GuestFlow {sale.get('piece')} ignorée : journal absent ou invalide")
+                continue                                   # jamais de VT par défaut
+            if str(sale.get("piece") or "").startswith(MOLV_PREFIX):
+                continue                                   # versement reçu : sa ligne banque est déjà dans le journal Qonto
             lines = []
             for l in sale.get("lines") or []:
                 if not int(l.get("debitCents") or l.get("creditCents") or 0):
@@ -978,11 +1018,11 @@ class Planner:
             if not lines:
                 continue                                   # vente sans aucune ligne non nulle : rien à écrire
             suffix = SUFFIX_NEW if any(l["new"] for l in lines) else ""
-            entry = {"journal": "VT", "date": _fec_iso(sale.get("date")) or datetime.date(self.year, self.month, 1),
+            entry = {"journal": journal, "date": _fec_iso(sale.get("date")) or datetime.date(self.year, self.month, 1),
                      "piece": str(sale.get("piece") or ""), "lib": upper_name(sale.get("label") or sale.get("piece")) + suffix,
                      "lines": lines, "txid": None, "op": None, "invoice": sale.get("invoiceNumber"),
-                     "paymentIds": list(sale.get("paymentIds") or []),
-                     "pdf_bytes": _sale_pdf(sale), "pdf": ""}
+                     "paymentIds": list(sale.get("paymentIds") or []), "keys": _sale_keys(sale),
+                     "pdf_bytes": None, "pdf": ""}
             try:
                 self._check_balanced(entry)
             except FecError as e:
@@ -1006,36 +1046,111 @@ class Planner:
             self._labels[account] = found
         return self._labels[account]
 
-    def _letter_sales(self, refs):
-        """Même lettre sur l'encaissement et la vente d'une même facture, quand les deux sont dans ce FEC."""
-        sales = {}
-        for entry in self.entries:
-            if entry["journal"] == "VT":
-                sales[entry.get("invoice") or entry["piece"]] = entry
-                for payment in entry.get("paymentIds") or ():
-                    sales[payment] = entry
-        # Une vente peut être payée en plusieurs fois : tous les encaissements qui visent la même vente sont lettrés
-        # ensemble, et seulement si leur somme égale la ligne 411 de la vente ; sinon rien n'est lettré.
+    def _mollie_journal(self):
+        """Vrai si GuestFlow exporte un journal Mollie ce mois-ci (écriture hors VT)."""
+        return any(str(s.get("journal") or "VT") != "VT" for s in self.sales)
+
+    def _match_molv(self, ordered):
+        """Reconnaît le crédit Qonto de chaque versement Mollie (écriture MOLV-…) : montant exact de la ligne banque
+        (débit), date de valeur à ±MATCH_DAYS jours, chaque transaction une seule fois. Sans crédit en face : avertissement."""
+        self.molv = {}
+        own = [s for s in self.sales if str(s.get("piece") or "").startswith(MOLV_PREFIX)]
+        if self._mollie_journal() and not own and not self.neighbor_payouts:
+            self.problems.append("journal Mollie sans aucun versement (MOLV) : l'option GuestFlow « Exporter les "
+                                 "versements Mollie reçus » doit rester cochée")
+        payouts = own + self.neighbor_payouts
+        if not payouts:
+            return
+        txs = [(t, releve.signed_cents(t), _value_date(t)) for t in ordered]
+        used = set()
+        for sale in sorted(payouts, key=lambda s: str(s.get("date") or "")):
+            lines = [l for l in sale.get("lines") or [] if int(l.get("debitCents") or 0) or int(l.get("creditCents") or 0)]
+            debits = [l for l in lines if int(l.get("debitCents") or 0)]
+            credits = [l for l in lines if int(l.get("creditCents") or 0)]
+            bank = next((l for l in debits if str(l.get("account")).startswith("512")), debits[0] if debits else None)
+            waiting = max(credits, key=lambda l: int(l.get("creditCents") or 0)) if credits else None
+            when = _fec_iso(sale.get("date"))
+            if bank is None or waiting is None or when is None:
+                self.problems.append(f"versement Mollie {sale.get('piece')} : écriture sans ligne banque ou sans compte d'attente, ignorée")
+                continue
+            cents = int(bank.get("debitCents") or 0)
+            best = None
+            for t, amount, day in txs:
+                if t.get("id") in used or amount != cents or day is None:
+                    continue
+                gap = abs((day - when).days)
+                rank = (gap, "MOLLIE" not in norm(third_name(t)).upper())      # à écart égal, le tiers Mollie d'abord
+                if gap <= MATCH_DAYS and (best is None or rank < best[0]):
+                    best = (rank, t)
+            account = str(waiting.get("account"))
+            if best is None:
+                if not any(sale is o for o in own):
+                    continue                               # MOLV d'un mois voisin : son crédit est dans l'autre mois
+                self.problems.append(f"versement Mollie {sale.get('piece')} du {when.strftime('%d/%m/%Y')} "
+                                     f"({cents // 100},{cents % 100:02d} €) : aucun crédit Qonto de ce montant à "
+                                     f"±{MATCH_DAYS} jours")
+                continue
+            used.add(best[1].get("id"))
+            self.molv[best[1].get("id")] = {"account": account, "piece": str(sale.get("piece")),
+                                            "complib": waiting.get("label") or self._account_label(account) or "Compte d'attente"}
+
+    def _letter_sales(self, cps):
+        """
+        Lettrage des ventes (tous journaux) avec les encaissements du mois. Un crédit relié à une allocation GuestFlow
+        porte des clés (paiement, réservation + grand livre, facture) ; elles désignent toutes les écritures qui les
+        portent. Crédits et écritures reliés forment un groupe ; par client, une seule lettre si la somme des lignes 411
+        des écritures égale la somme des contreparties 411, sinon rien n'est lettré. Une écriture Mollie « lien payé » et
+        la vente qui partage son paiement forment aussi un groupe (leurs lignes 411 doivent s'annuler).
+        """
+        sales = [e for e in self.entries if e["txid"] is None and e.get("keys") is not None]
+        index = {}
+        for entry in sales:
+            for key in entry["keys"]:
+                index.setdefault(key, []).append(entry)
+        parent = {}
+
+        def find(x):
+            parent.setdefault(x, x)
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def union(a, b):
+            parent[find(a)] = find(b)
+
+        nodes = {}
+        for cp in cps:
+            nodes[("cp", id(cp))] = cp
+            for key in cp.get("keys") or ():
+                for entry in index.get(key, ()):
+                    nodes[("en", id(entry))] = entry
+                    union(("cp", id(cp)), ("en", id(entry)))
+        by_payment = {}
+        for entry in sales:
+            for payment in entry.get("paymentIds") or ():
+                by_payment.setdefault(payment, []).append(entry)
+        for entries in by_payment.values():
+            if len(entries) > 1 and len({e["journal"] for e in entries}) > 1:
+                for entry in entries:
+                    nodes[("en", id(entry))] = entry
+                    union(("en", id(entries[0])), ("en", id(entry)))
         groups = {}
-        for ref, cps in refs.items():
-            entry = sales.get(ref)
-            if entry is None:
-                continue
-            group = groups.setdefault(id(entry), (entry, []))
-            for cp in cps:
-                if not any(cp is other for other in group[1]):
-                    group[1].append(cp)
-        for entry, cps in groups.values():
-            client = next((l for l in entry["lines"] if l["compte"].startswith("411")), None)
-            if client is None:
-                continue
-            mine = [cp for cp in cps if cp["aux"] == client["aux"]]
-            if not mine or sum(cp["credit"] - cp["debit"] for cp in mine) != client["debit"] - client["credit"]:
-                continue
-            letter = self._next_letter()
-            client["let"] = letter
-            for cp in mine:
-                cp["let"] = letter
+        for node, obj in nodes.items():
+            groups.setdefault(find(node), []).append((node[0], obj))
+        for members in groups.values():
+            entries = [o for kind, o in members if kind == "en"]
+            payments = [o for kind, o in members if kind == "cp"]
+            for aux in sorted({l["aux"] for e in entries for l in e["lines"] if l["compte"].startswith("411") and l["aux"]}):
+                mine = [l for e in entries for l in e["lines"] if l["compte"].startswith("411") and l["aux"] == aux]
+                paid = [cp for cp in payments if cp["aux"] == aux]
+                if len(mine) + len(paid) < 2:
+                    continue
+                if sum(l["debit"] - l["credit"] for l in mine) != sum(cp["credit"] - cp["debit"] for cp in paid):
+                    continue
+                letter = self._next_letter()
+                for line in mine + paid:
+                    line["let"] = letter
 
     # -- chiffres -----------------------------------------------------------------------------------------------------
 
@@ -1155,7 +1270,7 @@ class Planner:
         return out
 
     def rows(self):
-        """Lignes du FEC (dans l'ordre normatif des colonnes), triées par date, journal (VT, AC, BQ), pièce.
+        """Lignes du FEC (dans l'ordre normatif des colonnes), triées par date, journal (VT, Mollie, AC, BQ), pièce.
         EcritureNum continu dans chaque journal, valeurs écrites dans la forme du cabinet."""
         self._assign_refs()
         d = self.dialect
@@ -1418,16 +1533,34 @@ def _fec_iso(text):
         return None
 
 
-def _sale_pdf(sale):
-    pdf = sale.get("pdf")
-    if isinstance(pdf, (bytes, bytearray)):
-        return bytes(pdf)
-    if isinstance(pdf, dict) and pdf.get("base64"):
-        try:
-            return base64.b64decode(pdf["base64"], validate=True)
-        except ValueError:
-            return None
-    return None
+def _allocation_keys(allocation, every=False):
+    """Clés qui relient un encaissement (allocation de /receipts) aux écritures de vente : le paiement, sinon la
+    réservation et son grand livre (`reservationId` + `ledgerKey`, jamais le numéro affiché), sinon la facture."""
+    keys = []
+    payment = allocation.get("paymentId")
+    if payment:
+        keys.append(("pay", payment))
+    reservation = allocation.get("reservationId")
+    if reservation is not None and not isinstance(reservation, bool) and allocation.get("ledgerKey"):
+        if not keys or every:
+            keys.append(("res", reservation, allocation["ledgerKey"]))
+    number = (allocation.get("invoice") or {}).get("number")
+    if number and (not keys or every):
+        keys.append(("inv", number))
+    return keys if every else keys[:1]
+
+
+def _sale_keys(sale):
+    """Clés portées par une écriture de vente : ses paiements, sa réservation + grand livre, sa facture."""
+    keys = {("pay", p) for p in sale.get("paymentIds") or ()}
+    reservation = sale.get("reservationId")
+    if reservation is not None and not isinstance(reservation, bool) and sale.get("ledgerKey"):
+        keys.add(("res", reservation, sale["ledgerKey"]))
+    if sale.get("invoiceNumber"):
+        keys.add(("inv", sale["invoiceNumber"]))
+    if sale.get("piece"):
+        keys.add(("inv", sale["piece"]))
+    return keys
 
 
 def prepare_invoices(invoices):

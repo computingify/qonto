@@ -303,14 +303,15 @@ def test_several_receipts_of_a_piece_are_merged_in_order_into_one_pdf(tmp_path):
 def test_every_pdf_maps_to_a_piece_ref_opens_and_nothing_else_is_in_the_zip(tmp_path):
     receipts = {"tx7": records(tmp_path, ("a.pdf", valid_pdf()), ("b.pdf", valid_pdf())),
                 "tx8": records(tmp_path, ("c.pdf", valid_pdf()))}
-    sale = sale_for(pieces=(), piece="V/27 01#5", pdf=valid_pdf())
+    sale = sale_for(pieces=(), piece="V/27 01#5")
     planner = jan_planner(tmp_path, attachments=receipts, sales=[sale])
     files = zip_contents(planner.write(str(tmp_path / "out"), "123456789"))
     txt = [n for n in files if n.endswith(".txt")]
     assert len(txt) == 1 and len(files) > 2
     refs = {r["PieceRef"] for r in fec.parse_fec(files[txt[0]])}
     pdfs = [n for n in files if n.endswith(".pdf")]
-    assert pdfs and set(pdfs) == {r + ".pdf" for r in refs if r + ".pdf" in files} == {"BQ-2701-001.pdf", "BQ-2701-002.pdf", "V-27-01-5.pdf"}
+    assert pdfs and set(pdfs) == {r + ".pdf" for r in refs if r + ".pdf" in files} == {"BQ-2701-001.pdf", "BQ-2701-002.pdf"}   # plus de PDF de vente GuestFlow
+    assert "V-27-01-5" in refs
     for name in pdfs:
         assert name[:-4] in refs
         assert len(pypdf.PdfReader(io.BytesIO(files[name])).pages) >= 1
@@ -319,11 +320,10 @@ def test_every_pdf_maps_to_a_piece_ref_opens_and_nothing_else_is_in_the_zip(tmp_
 
 
 def test_piece_refs_are_unique_after_sanitising(tmp_path):
-    sales = [sale_for(pieces=(), piece="A/1", pdf=valid_pdf()), sale_for(pieces=(), piece="A-1", pdf=valid_pdf(2))]
+    sales = [sale_for(pieces=(), piece="A/1"), sale_for(pieces=(), piece="A-1")]
     planner = jan_planner(tmp_path, sales=sales)
     files = zip_contents(planner.write(str(tmp_path / "out"), "123456789"))
-    pdfs = sorted(n for n in files if n.endswith(".pdf"))
-    assert pdfs == ["A-1-2.pdf", "A-1.pdf"]
+    assert not [n for n in files if n.startswith("A-1")]
     assert {r["PieceRef"] for r in fec.parse_fec(files["123456789FEC20270131.txt"])} >= {"A-1", "A-1-2"}
 
 
