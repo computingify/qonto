@@ -1,0 +1,14 @@
+{"version":1,"month":"2027-09","entries":[
+{"journal":"VT","pieceRef":"GF-2027-102-SOLDE-2709","date":"2027-09-15","label":"CAMILLE MARTIN","client":{"account":"CMARTIN","label":"MARTIN Camille"},"reservationId":102,"reservationNumber":"GF-2027-102","paymentIds":[],"ledgerKey":"balance","lines":[
+{"account":"411","aux":"CMARTIN","debitCents":134383,"creditCents":0},
+{"account":"62270000","aux":null,"debitCents":19763,"creditCents":0},
+{"account":"44566000","aux":null,"debitCents":3952,"creditCents":0},
+{"account":"70600000","aux":null,"debitCents":0,"creditCents":119498},
+{"account":"70600010","aux":null,"debitCents":0,"creditCents":18773},
+{"account":"70601000","aux":null,"debitCents":0,"creditCents":5455},
+{"account":"44571100","aux":null,"debitCents":0,"creditCents":14372}],"invoice":null},
+{"journal":"VT","pieceRef":"GF-2027-110-SOLDE-2709","date":"2027-09-18","label":"CAMILLE MARTIN","client":{"account":"CMARTIN","label":"MARTIN Camille"},"reservationId":110,"reservationNumber":"GF-2027-110","paymentIds":["tr_WDqYK6vllg"],"ledgerKey":"balance","lines":[
+{"account":"411","aux":"CMARTIN","debitCents":96600,"creditCents":0},
+{"account":"70600000","aux":null,"debitCents":0,"creditCents":87000},
+{"account":"44571100","aux":null,"debitCents":0,"creditCents":8700},
+{"account":"46710000","aux":null,"debitCents":0,"creditCents":900}],"invoice":null}]}
